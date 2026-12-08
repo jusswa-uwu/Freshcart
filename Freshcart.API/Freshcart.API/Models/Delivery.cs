@@ -1,4 +1,5 @@
 using NetTopologySuite.Geometries;
+using FreshCart.Api.Models;
 
 namespace FreshCart.Api.Models;
 

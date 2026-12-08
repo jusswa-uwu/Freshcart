@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace FreshCart.Api.Services;
 
-public class NotificationService(AppDbContext db, ISmsService smsService, ILogger<NotificationService> logger)
+public class NotificationService(AppDbContext db, ISmsService smsService, IEmailService emailService, ILogger<NotificationService> logger)
 {
     public async Task NotifyOrderStatusChangedAsync(int orderId)
     {
@@ -15,6 +15,7 @@ public class NotificationService(AppDbContext db, ISmsService smsService, ILogge
 
         if (order == null) return;
 
+        string subject = $"FreshCart Order #{order.OrderId} Update";
         string message = order.Status switch
         {
             OrderStatus.Confirmed => $"FreshCart: Your order #{order.OrderId} is confirmed!",
@@ -31,27 +32,25 @@ public class NotificationService(AppDbContext db, ISmsService smsService, ILogge
             Channel = NotificationChannel.Sms,
             Message = message,
             Status = NotificationStatus.Pending,
-            SentAt = null
         };
 
         db.Notifications.Add(notification);
         await db.SaveChangesAsync();
 
-        // Retry mechanism: 3 attempts
+        // Send SMS
         for (int i = 0; i < 3; i++)
         {
-            bool success = await smsService.SendSmsAsync(order.Customer.MobileNumber, message);
-            if (success)
+            if (await smsService.SendSmsAsync(order.Customer.MobileNumber, message))
             {
                 notification.Status = NotificationStatus.Sent;
                 notification.SentAt = DateTime.UtcNow;
                 break;
             }
-            await Task.Delay(1000 * (i + 1)); // Exponential backoff
+            await Task.Delay(1000 * (i + 1));
         }
 
-        if (notification.Status == NotificationStatus.Pending)
-            notification.Status = NotificationStatus.Failed;
+        // Send Email
+        await emailService.SendEmailAsync(order.Customer.Email, subject, $"<p>{message}</p>");
 
         await db.SaveChangesAsync();
     }

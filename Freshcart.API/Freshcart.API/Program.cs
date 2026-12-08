@@ -1,7 +1,7 @@
 using FreshCart.Api.Auth;
 using FreshCart.Api.Data;
 using FreshCart.Api.Models;
-using FreshCart.Api.Services; // Added this
+using FreshCart.Api.Services;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -10,13 +10,12 @@ using System.Text;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// ... existing configuration ...
-
-// NEW: Register SMS and Notification Services
-builder.Services.AddScoped<ISmsService, SemaphoreSmsService>();
+// 1. Register Services explicitly using the full interface and implementation names
+builder.Services.AddScoped<FreshCart.Api.Services.ISmsService, FreshCart.Api.Services.SemaphoreSmsService>();
+builder.Services.AddScoped<FreshCart.Api.Services.IEmailService, FreshCart.Api.Services.GmailSmtpService>();
 builder.Services.AddScoped<NotificationService>();
 
-// Configure DbContext
+// 2. Configure DbContext
 var connectionString = builder.Configuration.GetConnectionString("Default") 
     ?? "Host=localhost;Database=freshcart;Username=postgres;Password=password";
 
@@ -24,7 +23,7 @@ builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseNpgsql(connectionString, npgsql => npgsql.UseNetTopologySuite())
            .UseSnakeCaseNamingConvention());
 
-// Configure Auth
+// 3. Configure Auth
 var jwtKey = builder.Configuration["Jwt:Key"] ?? "a-very-long-and-secure-secret-key-for-development-must-be-32-chars";
 
 builder.Services.AddSingleton(new JwtSettings 
