@@ -1,6 +1,5 @@
-﻿using FreshCart.Api.Models;
+using FreshCart.Api.Models;
 using Microsoft.EntityFrameworkCore;
-using System.Net;
 
 namespace FreshCart.Api.Data;
 
@@ -33,11 +32,10 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         {
             e.ToTable("users");
             e.HasKey(x => x.UserId);
-            e.HasIndex(x => x.FirebaseUid).IsUnique();
             e.HasIndex(x => x.Email).IsUnique();
-            e.Property(x => x.FirebaseUid).HasMaxLength(128);
             e.Property(x => x.FullName).HasMaxLength(120);
             e.Property(x => x.Email).HasMaxLength(256);
+            e.Property(x => x.PasswordHash).HasMaxLength(512);
             e.Property(x => x.MobileNumber).HasMaxLength(16);
             e.Property(x => x.Role).HasMaxLength(20);
         });
@@ -46,9 +44,11 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         b.Entity<Category>(e =>
         {
             e.ToTable("categories");
+            e.HasKey(x => x.CategoryId);
             e.Property(x => x.Name).HasMaxLength(80);
             e.Property(x => x.Description).HasMaxLength(300);
             e.HasIndex(x => x.Name).IsUnique();
+
             e.HasData(
                 new Category { CategoryId = 1, Name = "Vegetables", Description = "Garden-fresh" },
                 new Category { CategoryId = 2, Name = "Fruits", Description = "Naturally sweet" },
@@ -67,14 +67,19 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             {
                 t.HasCheckConstraint("ck_products_unit_price", "unit_price >= 0");
                 t.HasCheckConstraint("ck_products_stock_qty", "stock_qty >= 0");
+                t.HasCheckConstraint("ck_products_reorder_level", "reorder_level >= 0");
             });
+            e.HasKey(x => x.ProductId);
             e.Property(x => x.Name).HasMaxLength(150);
+            e.Property(x => x.Description).HasMaxLength(1000);
             e.Property(x => x.PricingType).HasConversion<string>().HasMaxLength(10);
+            e.Property(x => x.Unit).HasMaxLength(30);
             e.Property(x => x.UnitPrice).HasPrecision(12, 2);
             e.Property(x => x.StockQty).HasPrecision(12, 3);
             e.Property(x => x.ReorderLevel).HasPrecision(12, 3);
             e.Property(x => x.ImageUrl).HasMaxLength(500);
             e.HasIndex(x => x.Name); // keyword search (SO-1)
+            e.HasIndex(x => x.CategoryId);
             e.HasOne(x => x.Category).WithMany(c => c.Products)
                 .HasForeignKey(x => x.CategoryId).OnDelete(DeleteBehavior.Restrict);
         });
@@ -82,7 +87,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         // ---------- InventoryBatch ----------
         b.Entity<InventoryBatch>(e =>
         {
-            e.ToTable("inventory_batches", t => t.HasCheckConstraint("ck_inventory_batches_quantity", "quantity >= 0"));
+            e.ToTable("inventory_batches", t =>
+                t.HasCheckConstraint("ck_inventory_batches_quantity", "quantity >= 0"));
+            e.HasKey(x => x.BatchId);
             e.Property(x => x.Quantity).HasPrecision(12, 3);
             e.HasIndex(x => new { x.ProductId, x.ExpiryDate });
             e.HasOne(x => x.Product).WithMany(p => p.Batches)
@@ -92,7 +99,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         // ---------- DeliveryZone ----------
         b.Entity<DeliveryZone>(e =>
         {
-            e.ToTable("delivery_zones", t => t.HasCheckConstraint("ck_delivery_zones_fee", "delivery_fee >= 0"));
+            e.ToTable("delivery_zones", t =>
+                t.HasCheckConstraint("ck_delivery_zones_fee", "delivery_fee >= 0"));
+            e.HasKey(x => x.ZoneId);
             e.Property(x => x.Name).HasMaxLength(100);
             e.Property(x => x.Boundary).HasColumnType("geometry(Polygon,4326)");
             e.Property(x => x.DeliveryFee).HasPrecision(10, 2);
@@ -103,6 +112,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         b.Entity<Address>(e =>
         {
             e.ToTable("addresses");
+            e.HasKey(x => x.AddressId);
             e.Property(x => x.AddressLine).HasMaxLength(300);
             e.Property(x => x.Latitude).HasPrecision(9, 6);
             e.Property(x => x.Longitude).HasPrecision(9, 6);
@@ -120,6 +130,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
                 t.HasCheckConstraint("ck_delivery_slots_max_orders", "max_orders > 0");
                 t.HasCheckConstraint("ck_delivery_slots_times", "end_time > start_time");
             });
+            e.HasKey(x => x.SlotId);
             e.HasIndex(x => new { x.SlotDate, x.StartTime, x.EndTime }).IsUnique();
         });
 
@@ -127,12 +138,12 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         b.Entity<Order>(e =>
         {
             e.ToTable("orders");
+            e.HasKey(x => x.OrderId);
             e.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
             e.Property(x => x.SubstitutionPref).HasMaxLength(20);
             e.Property(x => x.TotalAmount).HasPrecision(12, 2);
             e.HasIndex(x => new { x.SlotId, x.Status });     // slot capacity checks (FR-032)
             e.HasIndex(x => new { x.CustomerId, x.Status }); // "my orders" (FR-051)
-
             e.HasOne(x => x.Customer).WithMany(u => u.OrdersPlaced)
                 .HasForeignKey(x => x.CustomerId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne(x => x.Picker).WithMany(u => u.OrdersPicked)
@@ -148,7 +159,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         // ---------- OrderItem ----------
         b.Entity<OrderItem>(e =>
         {
-            e.ToTable("order_items", t => t.HasCheckConstraint("ck_order_items_quantity", "quantity > 0"));
+            e.ToTable("order_items", t =>
+                t.HasCheckConstraint("ck_order_items_quantity", "quantity > 0"));
+            e.HasKey(x => x.OrderItemId);
             e.Property(x => x.ActualWeight).HasPrecision(8, 3);
             e.Property(x => x.UnitPrice).HasPrecision(12, 2);
             e.Property(x => x.LineTotal).HasPrecision(12, 2);
@@ -162,6 +175,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         b.Entity<Payment>(e =>
         {
             e.ToTable("payments");
+            e.HasKey(x => x.PaymentId);
             e.Property(x => x.GatewayRef).HasMaxLength(100);
             e.Property(x => x.Method).HasMaxLength(30);
             e.Property(x => x.Amount).HasPrecision(12, 2);
@@ -174,7 +188,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         // ---------- Refund ----------
         b.Entity<Refund>(e =>
         {
-            e.ToTable("refunds", t => t.HasCheckConstraint("ck_refunds_amount", "amount > 0"));
+            e.ToTable("refunds", t =>
+                t.HasCheckConstraint("ck_refunds_amount", "amount > 0"));
+            e.HasKey(x => x.RefundId);
             e.Property(x => x.Amount).HasPrecision(12, 2);
             e.Property(x => x.Reason).HasMaxLength(300);
             e.HasOne(x => x.Payment).WithMany(p => p.Refunds)
@@ -187,6 +203,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         b.Entity<Notification>(e =>
         {
             e.ToTable("notifications");
+            e.HasKey(x => x.NotificationId);
             e.Property(x => x.Channel).HasConversion<string>().HasMaxLength(10);
             e.Property(x => x.Status).HasConversion<string>().HasMaxLength(10);
             e.Property(x => x.Message).HasMaxLength(500);

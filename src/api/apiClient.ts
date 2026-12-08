@@ -1,4 +1,22 @@
-import { auth } from "../lib/Firebase";
+const TOKEN_KEY = "freshcart_token";
+
+export function getAuthToken(): string | null {
+  return localStorage.getItem(TOKEN_KEY) ?? sessionStorage.getItem(TOKEN_KEY);
+}
+
+export function setAuthToken(token: string, remember = true): void {
+  clearAuthToken();
+  if (remember) {
+    localStorage.setItem(TOKEN_KEY, token);
+  } else {
+    sessionStorage.setItem(TOKEN_KEY, token);
+  }
+}
+
+export function clearAuthToken(): void {
+  localStorage.removeItem(TOKEN_KEY);
+  sessionStorage.removeItem(TOKEN_KEY);
+}
 
 export class ApiError extends Error {
   status: number;
@@ -11,7 +29,7 @@ export class ApiError extends Error {
 }
 
 export async function api<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
-  const token = auth.currentUser ? await auth.currentUser.getIdToken() : null;
+  const token = getAuthToken();
 
   const headers = new Headers(options.headers);
   if (options.body && !(options.body instanceof FormData) && !headers.has("Content-Type")) {

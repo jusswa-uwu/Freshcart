@@ -7,12 +7,12 @@ import {
   type ReactNode,
 } from "react";
 import {
-  onAuthStateChanged,
-  signOut as firebaseSignOut,
-  type User as FirebaseUser,
-} from "firebase/auth";
-import { auth } from "../lib/Firebase";
-import { api, ApiError } from "../api/apiClient";
+  api,
+  ApiError,
+  clearAuthToken,
+  getAuthToken,
+  setAuthToken,
+} from "../api/apiClient";
 
 export type Role = "Customer" | "Administrator" | "Picker" | "Rider";
 
@@ -24,23 +24,27 @@ export interface Profile {
   role: Role;
 }
 
+export interface AuthResponse {
+  token: string;
+  user: Profile;
+}
+
 interface AuthContextValue {
-  user: FirebaseUser | null;
   profile: Profile | null;
   loading: boolean;
+  setSession: (token: string, user: Profile, remember?: boolean) => void;
   refreshProfile: () => Promise<Profile | null>;
-  signOut: () => Promise<void>;
+  signOut: () => void;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [user, setUser] = useState<FirebaseUser | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => Boolean(getAuthToken()));
 
   const refreshProfile = useCallback(async (): Promise<Profile | null> => {
-    if (!auth.currentUser) {
+    if (!getAuthToken()) {
       setProfile(null);
       return null;
     }
@@ -50,10 +54,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setProfile(p);
       return p;
     } catch (err) {
-      // During registration, Firebase signs in right before POST /auth/profile runs.
-      if (err instanceof ApiError && err.status === 404) {
-        setProfile(null);
-        return null;
+      if (err instanceof ApiError && err.status === 401) {
+        clearAuthToken();
       }
       setProfile(null);
       return null;
@@ -61,24 +63,35 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    return onAuthStateChanged(auth, async (firebaseUser) => {
-      setUser(firebaseUser);
-      if (firebaseUser) {
-        await refreshProfile();
-      } else {
-        setProfile(null);
-      }
-      setLoading(false);
+    if (!getAuthToken()) return;
+    let active = true;
+
+    refreshProfile().finally(() => {
+      if (active) setLoading(false);
     });
+
+    return () => {
+      active = false;
+    };
   }, [refreshProfile]);
 
-  const signOut = useCallback(async () => {
-    await firebaseSignOut(auth);
+  const setSession = useCallback(
+    (token: string, user: Profile, remember = true) => {
+      setAuthToken(token, remember);
+      setProfile(user);
+    },
+    [],
+  );
+
+  const signOut = useCallback(() => {
+    clearAuthToken();
     setProfile(null);
   }, []);
 
   return (
-    <AuthContext.Provider value={{ user, profile, loading, refreshProfile, signOut }}>
+    <AuthContext.Provider
+      value={{ profile, loading, setSession, refreshProfile, signOut }}
+    >
       {children}
     </AuthContext.Provider>
   );

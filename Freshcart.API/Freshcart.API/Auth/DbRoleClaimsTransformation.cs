@@ -6,8 +6,8 @@ using Microsoft.EntityFrameworkCore;
 namespace FreshCart.Api.Auth;
 
 /// <summary>
-/// Firebase proves who the user is. The role comes from our own database,
-/// so a customer can never give themselves the Administrator role.
+/// Loads the user's current active role from PostgreSQL on each authenticated request,
+/// so role changes and account deactivations take effect immediately.
 /// </summary>
 public class DbRoleClaimsTransformation(AppDbContext db) : IClaimsTransformation
 {
@@ -16,16 +16,15 @@ public class DbRoleClaimsTransformation(AppDbContext db) : IClaimsTransformation
         if (principal.Identity?.IsAuthenticated != true || principal.HasClaim(c => c.Type == ClaimTypes.Role))
             return principal;
 
-        var uid = principal.FindFirstValue("user_id")
-            ?? principal.FindFirstValue("sub")
+        var sub = principal.FindFirstValue("sub")
             ?? principal.FindFirstValue(ClaimTypes.NameIdentifier);
 
-        if (uid is null)
+        if (!int.TryParse(sub, out var userId))
             return principal;
 
         var role = await db.Users
             .AsNoTracking()
-            .Where(u => u.FirebaseUid == uid)
+            .Where(u => u.UserId == userId && u.IsActive)
             .Select(u => u.Role)
             .FirstOrDefaultAsync();
 

@@ -1,26 +1,24 @@
 import { useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
-import { Check, LogOut, Mail, ShieldCheck, User as UserIcon } from "lucide-react";
-import { sendEmailVerification, updateProfile } from "firebase/auth";
+import {
+  Check,
+  LogOut,
+  Mail,
+  ShieldCheck,
+  User as UserIcon,
+} from "lucide-react";
 import TextField from "../components/TextField";
+import PasswordField from "../components/PasswordField";
 import { api } from "../api/apiClient";
 import { friendlyAuthError } from "../lib/authErrors";
 import { useAuth, type Profile } from "../context/AuthProvider";
 
 const mobileRe = /^(09\d{9}|\+639\d{9})$/;
 
-function ProfileForm({
-  initialName,
-  initialMobile,
-  isNewProfile,
-}: {
-  initialName: string;
-  initialMobile: string;
-  isNewProfile: boolean;
-}) {
-  const { user, refreshProfile } = useAuth();
-  const [fullName, setFullName] = useState(initialName);
-  const [mobile, setMobile] = useState(initialMobile);
+function ProfileForm({ profile }: { profile: Profile }) {
+  const { refreshProfile } = useAuth();
+  const [fullName, setFullName] = useState(profile.fullName);
+  const [mobile, setMobile] = useState(profile.mobileNumber);
   const [errors, setErrors] = useState<{ fullName?: string; mobile?: string }>(
     {},
   );
@@ -46,15 +44,12 @@ function ProfileForm({
     setSaving(true);
     try {
       await api<Profile>("/auth/profile", {
-        method: isNewProfile ? "POST" : "PUT",
+        method: "PUT",
         body: JSON.stringify({
           fullName: fullName.trim(),
           mobileNumber: cleanMobile,
         }),
       });
-      if (user) {
-        await updateProfile(user, { displayName: fullName.trim() });
-      }
       await refreshProfile();
       setSaved(true);
     } catch (err) {
@@ -116,23 +111,122 @@ function ProfileForm({
   );
 }
 
-export default function AccountPage() {
-  const navigate = useNavigate();
-  const { user, profile, signOut } = useAuth();
-  const [verifyMsg, setVerifyMsg] = useState("");
+function PasswordForm() {
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [errors, setErrors] = useState<{
+    current?: string;
+    next?: string;
+    confirm?: string;
+  }>({});
+  const [serverError, setServerError] = useState("");
+  const [saved, setSaved] = useState(false);
+  const [saving, setSaving] = useState(false);
 
-  async function handleResendVerification() {
-    if (!user) return;
+  async function handleChangePassword(e: FormEvent) {
+    e.preventDefault();
+    setServerError("");
+    setSaved(false);
+
+    const nextErrs: typeof errors = {};
+    if (!currentPassword) nextErrs.current = "Enter your current password.";
+    if (newPassword.length < 8 || !/\d/.test(newPassword)) {
+      nextErrs.next = "Use at least 8 characters, including a number.";
+    }
+    if (confirmPassword !== newPassword) {
+      nextErrs.confirm = "Passwords don’t match.";
+    }
+    setErrors(nextErrs);
+    if (Object.keys(nextErrs).length > 0) return;
+
+    setSaving(true);
     try {
-      await sendEmailVerification(user);
-      setVerifyMsg("Verification link sent! Check your inbox.");
+      await api<{ message: string }>("/auth/change-password", {
+        method: "POST",
+        body: JSON.stringify({
+          currentPassword,
+          newPassword,
+        }),
+      });
+      setCurrentPassword("");
+      setNewPassword("");
+      setConfirmPassword("");
+      setSaved(true);
     } catch (err) {
-      setVerifyMsg(friendlyAuthError(err));
+      setServerError(friendlyAuthError(err));
+    } finally {
+      setSaving(false);
     }
   }
 
-  async function handleSignOut() {
-    await signOut();
+  return (
+    <form onSubmit={handleChangePassword} noValidate className="mt-6 space-y-5">
+      {serverError && (
+        <div
+          role="alert"
+          className="rounded-lg bg-[#fdecea] px-4 py-3 text-sm text-[#b42318]"
+        >
+          {serverError}
+        </div>
+      )}
+
+      {saved && (
+        <div
+          role="status"
+          className="flex items-center gap-2 rounded-lg bg-brand-soft px-4 py-3 text-sm font-medium text-brand"
+        >
+          <Check size={16} />
+          Your password has been updated.
+        </div>
+      )}
+
+      <PasswordField
+        label="Current password"
+        autoComplete="current-password"
+        placeholder="Your current password"
+        value={currentPassword}
+        onChange={(e) => setCurrentPassword(e.target.value)}
+        error={errors.current}
+      />
+
+      <PasswordField
+        label="New password"
+        autoComplete="new-password"
+        placeholder="At least 8 characters, including a number"
+        value={newPassword}
+        onChange={(e) => setNewPassword(e.target.value)}
+        error={errors.next}
+      />
+
+      <PasswordField
+        label="Confirm new password"
+        autoComplete="new-password"
+        placeholder="Re-enter your new password"
+        value={confirmPassword}
+        onChange={(e) => setConfirmPassword(e.target.value)}
+        error={errors.confirm}
+      />
+
+      <button
+        type="submit"
+        disabled={saving}
+        className="flex h-12 items-center justify-center rounded-lg border border-brand bg-white px-6 text-sm font-semibold text-brand hover:bg-brand-soft disabled:opacity-60"
+      >
+        {saving ? "Updating…" : "Update password"}
+      </button>
+    </form>
+  );
+}
+
+export default function AccountPage() {
+  const navigate = useNavigate();
+  const { profile, signOut } = useAuth();
+
+  if (!profile) return null;
+
+  function handleSignOut() {
+    signOut();
     navigate("/");
   }
 
@@ -144,7 +238,7 @@ export default function AccountPage() {
             YOUR ACCOUNT
           </p>
           <h1 className="mt-2 text-4xl font-bold tracking-tight">
-            {profile?.fullName || user?.displayName || "Welcome to FreshCart"}
+            {profile.fullName}
           </h1>
         </div>
 
@@ -163,27 +257,10 @@ export default function AccountPage() {
           <Mail size={20} className="mt-0.5 shrink-0 text-brand" />
           <div className="min-w-0 text-sm">
             <p className="font-semibold">Email address</p>
-            <p className="mt-1 truncate text-muted">
-              {profile?.email ?? user?.email}
-            </p>
-            {user?.emailVerified ? (
-              <span className="mt-2 inline-flex items-center gap-1 rounded-md bg-brand-soft px-2.5 py-1 text-xs font-semibold text-brand">
-                <Check size={12} /> Verified
-              </span>
-            ) : (
-              <div className="mt-2">
-                <button
-                  type="button"
-                  onClick={handleResendVerification}
-                  className="text-xs font-semibold text-brand hover:underline"
-                >
-                  Resend verification email
-                </button>
-                {verifyMsg && (
-                  <p className="mt-1 text-xs text-muted">{verifyMsg}</p>
-                )}
-              </div>
-            )}
+            <p className="mt-1 truncate text-muted">{profile.email}</p>
+            <span className="mt-2 inline-flex items-center gap-1 rounded-md bg-brand-soft px-2.5 py-1 text-xs font-semibold text-brand">
+              <Check size={12} /> Primary login
+            </span>
           </div>
         </div>
 
@@ -191,7 +268,7 @@ export default function AccountPage() {
           <ShieldCheck size={20} className="mt-0.5 shrink-0 text-brand" />
           <div className="text-sm">
             <p className="font-semibold">Account role</p>
-            <p className="mt-1 text-muted">{profile?.role ?? "Customer"}</p>
+            <p className="mt-1 text-muted">{profile.role}</p>
             <span className="mt-2 inline-flex items-center gap-1 rounded-md bg-[#f4f4ec] px-2.5 py-1 text-xs font-medium text-ink">
               <UserIcon size={12} /> Active member
             </span>
@@ -206,11 +283,18 @@ export default function AccountPage() {
         </p>
 
         <ProfileForm
-          key={`${profile?.id ?? "new"}-${profile?.fullName ?? ""}-${profile?.mobileNumber ?? ""}`}
-          initialName={profile?.fullName ?? user?.displayName ?? ""}
-          initialMobile={profile?.mobileNumber ?? ""}
-          isNewProfile={!profile}
+          key={`${profile.id}-${profile.fullName}-${profile.mobileNumber}`}
+          profile={profile}
         />
+      </section>
+
+      <section className="mt-8 rounded-2xl border border-line bg-white p-6 sm:p-8">
+        <h2 className="text-xl font-semibold">Change password</h2>
+        <p className="mt-1 text-sm text-muted">
+          Update your password anytime to keep your account secure.
+        </p>
+
+        <PasswordForm />
       </section>
     </main>
   );

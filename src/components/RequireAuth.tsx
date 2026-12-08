@@ -6,7 +6,7 @@ interface RequireAuthProps {
 }
 
 export default function RequireAuth({ roles }: RequireAuthProps) {
-  const { user, profile, loading } = useAuth();
+  const { profile, loading } = useAuth();
   const location = useLocation();
 
   if (loading) {
@@ -17,11 +17,11 @@ export default function RequireAuth({ roles }: RequireAuthProps) {
     );
   }
 
-  if (!user) {
+  if (!profile) {
     return <Navigate to="/login" state={{ from: location.pathname }} replace />;
   }
 
-  if (roles && (!profile || !roles.includes(profile.role))) {
+  if (roles && !roles.includes(profile.role)) {
     return <Navigate to="/" replace />;
   }
 

@@ -1,19 +1,11 @@
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { ArrowRight } from "lucide-react";
-import { FirebaseError } from "firebase/app";
-import {
-  createUserWithEmailAndPassword,
-  deleteUser,
-  sendEmailVerification,
-  updateProfile,
-} from "firebase/auth";
 import TextField from "../components/TextField";
 import PasswordField from "../components/PasswordField";
-import { auth } from "../lib/Firebase";
-import { api } from "../api/apiClient";
+import { api, ApiError } from "../api/apiClient";
 import { friendlyAuthError } from "../lib/authErrors";
-import { useAuth, type Profile } from "../context/AuthProvider";
+import { useAuth, type AuthResponse } from "../context/AuthProvider";
 
 const emailRe = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const mobileRe = /^(09\d{9}|\+639\d{9})$/; // 09xx xxx xxxx or +639xx xxx xxxx
@@ -32,7 +24,7 @@ function passwordScore(pw: string) {
 
 export default function RegisterPage() {
   const navigate = useNavigate();
-  const { refreshProfile } = useAuth();
+  const { setSession } = useAuth();
 
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
@@ -54,7 +46,8 @@ export default function RegisterPage() {
     const cleanMobile = mobile.replace(/[\s-]/g, "");
     const next: Errors = {};
     if (fullName.trim().length < 2) next.fullName = "Enter your full name.";
-    if (!emailRe.test(email.trim())) next.email = "Enter a valid email address.";
+    if (!emailRe.test(email.trim()))
+      next.email = "Enter a valid email address.";
     if (!mobileRe.test(cleanMobile))
       next.mobile =
         "Use a Philippine mobile number, like 0917 123 4567 or +63 917 123 4567.";
@@ -69,39 +62,21 @@ export default function RegisterPage() {
 
     setLoading(true);
     try {
-      // 1. Create the login in Firebase Authentication.
-      const credential = await createUserWithEmailAndPassword(
-        auth,
-        email.trim(),
-        password,
-      );
-      await updateProfile(credential.user, { displayName: fullName.trim() });
+      const res = await api<AuthResponse>("/auth/register", {
+        method: "POST",
+        body: JSON.stringify({
+          fullName: fullName.trim(),
+          email: email.trim(),
+          mobileNumber: cleanMobile,
+          password,
+        }),
+      });
 
-      // 2. Create the FreshCart profile (name, mobile, role = Customer) in PostgreSQL.
-      try {
-        await api<Profile>("/auth/profile", {
-          method: "POST",
-          body: JSON.stringify({
-            fullName: fullName.trim(),
-            mobileNumber: cleanMobile,
-          }),
-        });
-      } catch (err) {
-        // Roll back so the person can try again with the same email.
-        await deleteUser(credential.user);
-        throw err;
-      }
-
-      // 3. Ask Firebase to email a verification link, then load the profile and continue.
-      await sendEmailVerification(credential.user);
-      await refreshProfile();
+      setSession(res.token, res.user, true);
       navigate("/");
     } catch (err) {
-      if (
-        err instanceof FirebaseError &&
-        err.code === "auth/email-already-in-use"
-      ) {
-        setErrors({ email: friendlyAuthError(err) });
+      if (err instanceof ApiError && err.status === 409) {
+        setErrors({ email: err.message });
       } else {
         setServerError(friendlyAuthError(err));
       }
@@ -147,7 +122,7 @@ export default function RegisterPage() {
           type="email"
           autoComplete="email"
           placeholder="you@example.com"
-          hint="We’ll email you a link to verify it."
+          hint="Used to sign in to your FreshCart account."
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           error={errors.email}
@@ -174,10 +149,7 @@ export default function RegisterPage() {
             error={errors.password}
           />
           {password && (
-            <div
-              className="mt-2 flex items-center gap-3"
-              aria-live="polite"
-            >
+            <div className="mt-2 flex items-center gap-3" aria-live="polite">
               <div className="flex flex-1 gap-1">
                 {[1, 2, 3, 4].map((i) => (
                   <span
@@ -214,17 +186,11 @@ export default function RegisterPage() {
             />
             <span>
               I agree to the{" "}
-              <a
-                href="#"
-                className="font-semibold text-brand hover:underline"
-              >
+              <a href="#" className="font-semibold text-brand hover:underline">
                 Terms &amp; Conditions
               </a>{" "}
               and{" "}
-              <a
-                href="#"
-                className="font-semibold text-brand hover:underline"
-              >
+              <a href="#" className="font-semibold text-brand hover:underline">
                 Privacy Policy
               </a>
               .
@@ -253,10 +219,7 @@ export default function RegisterPage() {
 
       <p className="mt-6 text-center text-sm text-muted">
         Already have an account?{" "}
-        <Link
-          to="/login"
-          className="font-semibold text-brand hover:underline"
-        >
+        <Link to="/login" className="font-semibold text-brand hover:underline">
           Sign in
         </Link>
       </p>

@@ -1,28 +1,20 @@
 import { useState, type FormEvent } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { ArrowRight } from "lucide-react";
-import {
-  browserLocalPersistence,
-  browserSessionPersistence,
-  sendPasswordResetEmail,
-  setPersistence,
-  signInWithEmailAndPassword,
-} from "firebase/auth";
 import TextField from "../components/TextField";
 import PasswordField from "../components/PasswordField";
-import { auth } from "../lib/Firebase";
+import { api } from "../api/apiClient";
 import { friendlyAuthError } from "../lib/authErrors";
-import { useAuth } from "../context/AuthProvider";
+import { useAuth, type AuthResponse } from "../context/AuthProvider";
 
 const emailRe = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export default function LoginPage() {
   const navigate = useNavigate();
   const location = useLocation();
-  const { refreshProfile } = useAuth();
+  const { setSession } = useAuth();
 
-  const redirectTo =
-    (location.state as { from?: string } | null)?.from || "/";
+  const redirectTo = (location.state as { from?: string } | null)?.from || "/";
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -31,7 +23,6 @@ export default function LoginPage() {
     {},
   );
   const [serverError, setServerError] = useState("");
-  const [resetSent, setResetSent] = useState("");
   const [loading, setLoading] = useState(false);
 
   async function handleSubmit(e: FormEvent) {
@@ -42,40 +33,25 @@ export default function LoginPage() {
     if (!password) next.password = "Enter your password.";
     setErrors(next);
     setServerError("");
-    setResetSent("");
     if (Object.keys(next).length > 0) return;
 
     setLoading(true);
     try {
-      await setPersistence(
-        auth,
-        remember ? browserLocalPersistence : browserSessionPersistence,
-      );
-      await signInWithEmailAndPassword(auth, email.trim(), password);
-      await refreshProfile();
+      const res = await api<AuthResponse>("/auth/login", {
+        method: "POST",
+        body: JSON.stringify({
+          email: email.trim(),
+          password,
+          remember,
+        }),
+      });
+
+      setSession(res.token, res.user, remember);
       navigate(redirectTo, { replace: true });
     } catch (err) {
       setServerError(friendlyAuthError(err));
     } finally {
       setLoading(false);
-    }
-  }
-
-  async function handleForgotPassword() {
-    setServerError("");
-    setResetSent("");
-    if (!emailRe.test(email.trim())) {
-      setErrors({ email: "Enter your email address above first." });
-      return;
-    }
-
-    try {
-      await sendPasswordResetEmail(auth, email.trim());
-      setResetSent(
-        "If an account exists for that email, we sent a password reset link.",
-      );
-    } catch (err) {
-      setServerError(friendlyAuthError(err));
     }
   }
 
@@ -95,15 +71,6 @@ export default function LoginPage() {
             className="rounded-lg bg-[#fdecea] px-4 py-3 text-sm text-[#b42318]"
           >
             {serverError}
-          </div>
-        )}
-
-        {resetSent && (
-          <div
-            role="status"
-            className="rounded-lg bg-brand-soft px-4 py-3 text-sm text-brand"
-          >
-            {resetSent}
           </div>
         )}
 
@@ -136,13 +103,6 @@ export default function LoginPage() {
             />
             Keep me signed in
           </label>
-          <button
-            type="button"
-            onClick={handleForgotPassword}
-            className="font-semibold text-brand hover:underline"
-          >
-            Forgot password?
-          </button>
         </div>
 
         <button
