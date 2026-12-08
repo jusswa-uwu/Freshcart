@@ -44,6 +44,9 @@ builder.Services
     .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(options =>
     {
+        // Keep Firebase JWT claim names ("user_id", "email", etc.) intact instead of remapping to SOAP URIs.
+        options.MapInboundClaims = false;
+
         if (!string.IsNullOrWhiteSpace(projectId))
         {
             options.Authority = $"https://securetoken.google.com/{projectId}";
