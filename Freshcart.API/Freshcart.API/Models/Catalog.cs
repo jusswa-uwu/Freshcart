@@ -3,8 +3,8 @@ namespace FreshCart.Api.Models;
 public class Category
 {
     public int CategoryId { get; set; }
-    public string Name { get; set; } = "";
-    public string Description { get; set; } = "";
+    public string Name { get; set; } = string.Empty;
+    public string Description { get; set; } = string.Empty;
     public bool IsActive { get; set; } = true;
 
     public List<Product> Products { get; set; } = [];
@@ -16,13 +16,10 @@ public class Product
     public int CategoryId { get; set; }
     public Category Category { get; set; } = null!;
 
-    public string Name { get; set; } = "";
-    public string Description { get; set; } = "";
+    public string Name { get; set; } = string.Empty;
+    public string Description { get; set; } = string.Empty;
     public PricingType PricingType { get; set; } = PricingType.Fixed;
-
-    /// <summary>Measurement unit displayed to shoppers, e.g. "kg", "pc", "pack" (SRS 5.B).</summary>
     public string Unit { get; set; } = "pc";
-
     public decimal UnitPrice { get; set; }
     public decimal StockQty { get; set; }
     public decimal ReorderLevel { get; set; }
