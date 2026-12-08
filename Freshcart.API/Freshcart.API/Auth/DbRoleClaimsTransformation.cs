@@ -1,12 +1,14 @@
-﻿using System.Security.Claims;
+using System.Security.Claims;
 using FreshCart.Api.Data;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.EntityFrameworkCore;
 
 namespace FreshCart.Api.Auth;
 
+/// <summary>
 /// Firebase proves who the user is. The role comes from our own database,
 /// so a customer can never give themselves the Administrator role.
+/// </summary>
 public class DbRoleClaimsTransformation(AppDbContext db) : IClaimsTransformation
 {
     public async Task<ClaimsPrincipal> TransformAsync(ClaimsPrincipal principal)
@@ -14,8 +16,12 @@ public class DbRoleClaimsTransformation(AppDbContext db) : IClaimsTransformation
         if (principal.Identity?.IsAuthenticated != true || principal.HasClaim(c => c.Type == ClaimTypes.Role))
             return principal;
 
-        var uid = principal.FindFirstValue("user_id");
-        if (uid is null) return principal;
+        var uid = principal.FindFirstValue("user_id")
+            ?? principal.FindFirstValue("sub")
+            ?? principal.FindFirstValue(ClaimTypes.NameIdentifier);
+
+        if (uid is null)
+            return principal;
 
         var role = await db.Users
             .AsNoTracking()

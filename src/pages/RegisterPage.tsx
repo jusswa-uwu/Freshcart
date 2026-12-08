@@ -10,10 +10,10 @@ import {
 } from "firebase/auth";
 import TextField from "../components/TextField";
 import PasswordField from "../components/PasswordField";
-import { auth } from "../lib/firebase";
-import { api } from "../api/client";
+import { auth } from "../lib/Firebase";
+import { api } from "../api/apiClient";
 import { friendlyAuthError } from "../lib/authErrors";
-import { useAuth, type Profile } from "../context/AuthContext";
+import { useAuth, type Profile } from "../context/AuthProvider";
 
 const emailRe = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const mobileRe = /^(09\d{9}|\+639\d{9})$/; // 09xx xxx xxxx or +639xx xxx xxxx
@@ -40,6 +40,7 @@ export default function RegisterPage() {
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [agree, setAgree] = useState(false);
+
   const [errors, setErrors] = useState<Errors>({});
   const [serverError, setServerError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -53,7 +54,7 @@ export default function RegisterPage() {
     const cleanMobile = mobile.replace(/[\s-]/g, "");
     const next: Errors = {};
     if (fullName.trim().length < 2) next.fullName = "Enter your full name.";
-    if (!emailRe.test(email)) next.email = "Enter a valid email address.";
+    if (!emailRe.test(email.trim())) next.email = "Enter a valid email address.";
     if (!mobileRe.test(cleanMobile))
       next.mobile =
         "Use a Philippine mobile number, like 0917 123 4567 or +63 917 123 4567.";
@@ -62,6 +63,7 @@ export default function RegisterPage() {
     if (confirm !== password) next.confirm = "Passwords don’t match.";
     if (!agree)
       next.agree = "Please accept the Terms & Conditions to continue.";
+
     setErrors(next);
     if (Object.keys(next).length > 0) return;
 
@@ -75,7 +77,7 @@ export default function RegisterPage() {
       );
       await updateProfile(credential.user, { displayName: fullName.trim() });
 
-      // 2. Create the FreshCart profile (name, mobile, role = Customer) in our database.
+      // 2. Create the FreshCart profile (name, mobile, role = Customer) in PostgreSQL.
       try {
         await api<Profile>("/auth/profile", {
           method: "POST",
@@ -172,12 +174,17 @@ export default function RegisterPage() {
             error={errors.password}
           />
           {password && (
-            <div className="mt-2 flex items-center gap-3" aria-live="polite">
+            <div
+              className="mt-2 flex items-center gap-3"
+              aria-live="polite"
+            >
               <div className="flex flex-1 gap-1">
                 {[1, 2, 3, 4].map((i) => (
                   <span
                     key={i}
-                    className={`h-1.5 flex-1 rounded-full ${i <= score ? "bg-brand" : "bg-line"}`}
+                    className={`h-1.5 flex-1 rounded-full ${
+                      i <= score ? "bg-brand" : "bg-line"
+                    }`}
                   />
                 ))}
               </div>
@@ -207,11 +214,17 @@ export default function RegisterPage() {
             />
             <span>
               I agree to the{" "}
-              <a href="#" className="font-semibold text-brand hover:underline">
+              <a
+                href="#"
+                className="font-semibold text-brand hover:underline"
+              >
                 Terms &amp; Conditions
               </a>{" "}
               and{" "}
-              <a href="#" className="font-semibold text-brand hover:underline">
+              <a
+                href="#"
+                className="font-semibold text-brand hover:underline"
+              >
                 Privacy Policy
               </a>
               .
@@ -231,7 +244,8 @@ export default function RegisterPage() {
             "Creating account…"
           ) : (
             <>
-              Create account <ArrowRight size={16} />
+              Create account
+              <ArrowRight size={16} />
             </>
           )}
         </button>
@@ -239,7 +253,10 @@ export default function RegisterPage() {
 
       <p className="mt-6 text-center text-sm text-muted">
         Already have an account?{" "}
-        <Link to="/login" className="font-semibold text-brand hover:underline">
+        <Link
+          to="/login"
+          className="font-semibold text-brand hover:underline"
+        >
           Sign in
         </Link>
       </p>
