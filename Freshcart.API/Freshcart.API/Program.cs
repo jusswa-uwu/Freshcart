@@ -27,8 +27,15 @@ builder.Services
     .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(options =>
     {
+<<<<<<< HEAD
         options.Authority = $"https://securetoken.google.com/{projectId}";
         options.TokenValidationParameters = new TokenValidationParameters
+=======
+        // Keep Firebase JWT claim names ("user_id", "email", etc.) intact instead of remapping to SOAP URIs.
+        options.MapInboundClaims = false;
+
+        if (!string.IsNullOrWhiteSpace(projectId))
+>>>>>>> d6feecb27a4fb4024b4ad9c481bc88b867dba478
         {
             ValidateIssuer = true,
             ValidIssuer = $"https://securetoken.google.com/{projectId}",
