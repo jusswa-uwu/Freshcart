@@ -1,8 +1,19 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { ArrowRight } from "lucide-react";
-import TextField from "../components/TextField.tsx";
+import { FirebaseError } from "firebase/app";
+import {
+  createUserWithEmailAndPassword,
+  deleteUser,
+  sendEmailVerification,
+  updateProfile,
+} from "firebase/auth";
+import TextField from "../components/TextField";
 import PasswordField from "../components/PasswordField";
+import { auth } from "../lib/firebase";
+import { api } from "../api/client";
+import { friendlyAuthError } from "../lib/authErrors";
+import { useAuth, type Profile } from "../context/AuthContext";
 
 const emailRe = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const mobileRe = /^(09\d{9}|\+639\d{9})$/; // 09xx xxx xxxx or +639xx xxx xxxx
@@ -21,7 +32,7 @@ function passwordScore(pw: string) {
 
 export default function RegisterPage() {
   const navigate = useNavigate();
-  const [step, setStep] = useState<"form" | "verify">("form");
+  const { refreshProfile } = useAuth();
 
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
@@ -30,25 +41,16 @@ export default function RegisterPage() {
   const [confirm, setConfirm] = useState("");
   const [agree, setAgree] = useState(false);
   const [errors, setErrors] = useState<Errors>({});
+  const [serverError, setServerError] = useState("");
   const [loading, setLoading] = useState(false);
 
-  const [code, setCode] = useState("");
-  const [codeError, setCodeError] = useState("");
-  const [seconds, setSeconds] = useState(30);
-
-  const cleanMobile = mobile.replace(/[\s-]/g, "");
   const score = passwordScore(password);
-
-  // Resend-code countdown on the verify step
-  useEffect(() => {
-    if (step !== "verify" || seconds <= 0) return;
-    const t = setTimeout(() => setSeconds((s) => s - 1), 1000);
-    return () => clearTimeout(t);
-  }, [step, seconds]);
 
   async function handleRegister(e: FormEvent) {
     e.preventDefault();
+    setServerError("");
 
+    const cleanMobile = mobile.replace(/[\s-]/g, "");
     const next: Errors = {};
     if (fullName.trim().length < 2) next.fullName = "Enter your full name.";
     if (!emailRe.test(email)) next.email = "Enter a valid email address.";
@@ -65,112 +67,47 @@ export default function RegisterPage() {
 
     setLoading(true);
     try {
-      // TODO: POST /api/auth/register { fullName, email, mobile: cleanMobile, password }
-      // The server should reject a duplicate email (HTTP 409) and send the SMS code.
-      await new Promise((resolve) => setTimeout(resolve, 600));
-      setSeconds(30);
-      setStep("verify");
-    } catch {
-      setErrors({ email: "An account with this email already exists." });
-    } finally {
-      setLoading(false);
-    }
-  }
+      // 1. Create the login in Firebase Authentication.
+      const credential = await createUserWithEmailAndPassword(
+        auth,
+        email.trim(),
+        password,
+      );
+      await updateProfile(credential.user, { displayName: fullName.trim() });
 
-  async function handleVerify(e: FormEvent) {
-    e.preventDefault();
-    if (!/^\d{6}$/.test(code)) {
-      setCodeError("Enter the 6-digit code we sent you.");
-      return;
-    }
-    setCodeError("");
-    setLoading(true);
-    try {
-      // TODO: POST /api/auth/verify-mobile { mobile: cleanMobile, code }
-      await new Promise((resolve) => setTimeout(resolve, 600));
+      // 2. Create the FreshCart profile (name, mobile, role = Customer) in our database.
+      try {
+        await api<Profile>("/auth/profile", {
+          method: "POST",
+          body: JSON.stringify({
+            fullName: fullName.trim(),
+            mobileNumber: cleanMobile,
+          }),
+        });
+      } catch (err) {
+        // Roll back so the person can try again with the same email.
+        await deleteUser(credential.user);
+        throw err;
+      }
+
+      // 3. Ask Firebase to email a verification link, then load the profile and continue.
+      await sendEmailVerification(credential.user);
+      await refreshProfile();
       navigate("/");
-    } catch {
-      setCodeError("That code didn’t work. Check it and try again.");
+    } catch (err) {
+      if (
+        err instanceof FirebaseError &&
+        err.code === "auth/email-already-in-use"
+      ) {
+        setErrors({ email: friendlyAuthError(err) });
+      } else {
+        setServerError(friendlyAuthError(err));
+      }
     } finally {
       setLoading(false);
     }
   }
 
-  function resend() {
-    // TODO: POST /api/auth/resend-code { mobile: cleanMobile }
-    setSeconds(30);
-  }
-
-  /* ---------- Step 2: verify mobile number ---------- */
-  if (step === "verify") {
-    return (
-      <>
-        <h1 className="text-4xl font-bold tracking-tight">Check your phone.</h1>
-        <p className="mt-2 text-muted">
-          We sent a 6-digit code to{" "}
-          <span className="font-semibold text-ink">
-            ••••••{cleanMobile.slice(-3)}
-          </span>
-          .
-        </p>
-
-        <form
-          onSubmit={handleVerify}
-          noValidate
-          className="mt-8 space-y-5 rounded-2xl border border-line bg-white p-8"
-        >
-          <TextField
-            label="Verification code"
-            inputMode="numeric"
-            autoComplete="one-time-code"
-            maxLength={6}
-            placeholder="000000"
-            className="text-center text-xl tracking-[0.5em]"
-            value={code}
-            onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))}
-            error={codeError}
-          />
-
-          <button
-            type="submit"
-            disabled={loading}
-            className="flex h-12 w-full items-center justify-center gap-3 rounded-lg bg-brand text-sm font-semibold text-white hover:bg-brand-deep disabled:opacity-60"
-          >
-            {loading ? (
-              "Verifying…"
-            ) : (
-              <>
-                Verify and continue <ArrowRight size={16} />
-              </>
-            )}
-          </button>
-
-          <div className="flex items-center justify-between text-sm">
-            <button
-              type="button"
-              onClick={() => setStep("form")}
-              className="font-semibold text-brand hover:underline"
-            >
-              Use a different number
-            </button>
-            {seconds > 0 ? (
-              <span className="text-muted">Resend in {seconds}s</span>
-            ) : (
-              <button
-                type="button"
-                onClick={resend}
-                className="font-semibold text-brand hover:underline"
-              >
-                Resend code
-              </button>
-            )}
-          </div>
-        </form>
-      </>
-    );
-  }
-
-  /* ---------- Step 1: create account ---------- */
   return (
     <>
       <h1 className="text-4xl font-bold tracking-tight">
@@ -185,6 +122,15 @@ export default function RegisterPage() {
         noValidate
         className="mt-8 space-y-5 rounded-2xl border border-line bg-white p-8"
       >
+        {serverError && (
+          <div
+            role="alert"
+            className="rounded-lg bg-[#fdecea] px-4 py-3 text-sm text-[#b42318]"
+          >
+            {serverError}
+          </div>
+        )}
+
         <TextField
           label="Full name"
           autoComplete="name"
@@ -199,6 +145,7 @@ export default function RegisterPage() {
           type="email"
           autoComplete="email"
           placeholder="you@example.com"
+          hint="We’ll email you a link to verify it."
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           error={errors.email}
@@ -209,7 +156,7 @@ export default function RegisterPage() {
           type="tel"
           autoComplete="tel"
           placeholder="0917 123 4567"
-          hint="We’ll text a code to confirm it, and send order updates here."
+          hint="Used for order updates by SMS."
           value={mobile}
           onChange={(e) => setMobile(e.target.value)}
           error={errors.mobile}
