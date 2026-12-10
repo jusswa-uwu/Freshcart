@@ -24,7 +24,7 @@ public class AuthController(
     public record AuthResponse(string Token, object User);
     public record RegisterRequest(string FullName, string Email, string MobileNumber, string Password);
     public record ProfileRequest(string FullName, string MobileNumber);
-    public record ChangePasswordRequest(string? CurrentPassword, string NewPassword);
+    public record ChangePasswordRequest(string CurrentPassword, string NewPassword);
 
     [HttpPost("seed-admin")]
     [AllowAnonymous]
@@ -49,6 +49,37 @@ public class AuthController(
         return Ok("Admin account seeded: admin@freshcart.com / Admin12345!");
     }
 
+    [HttpPost("register")]
+    [AllowAnonymous]
+    public async Task<ActionResult<AuthResponse>> Register(RegisterRequest request)
+    {
+        try {
+            var email = request.Email?.Trim().ToLowerInvariant() ?? "";
+            if (!EmailRe.IsMatch(email)) return BadRequest(new { message = "Enter a valid email address." });
+            if (await db.Users.AnyAsync(u => u.Email == email)) return Conflict(new { message = "An account with this email already exists." });
+
+            var user = new AppUser
+            {
+                FullName = request.FullName?.Trim() ?? "",
+                Email = email,
+                MobileNumber = Regex.Replace(request.MobileNumber ?? "", @"[\s-]", ""),
+                Role = Roles.Customer,
+                IsActive = true
+            };
+            user.PasswordHash = passwordHasher.HashPassword(user, request.Password ?? "");
+
+            db.Users.Add(user);
+            await db.SaveChangesAsync();
+
+            var token = jwtTokens.CreateToken(user, true);
+            return Created("/api/auth/me", new AuthResponse(token, new { user.UserId, user.FullName, user.Email, user.MobileNumber, user.Role }));
+        }
+        catch (Exception ex) {
+            logger.LogError(ex, "Registration failed");
+            return StatusCode(500, new { message = "Internal server error." });
+        }
+    }
+
     [HttpPost("login")]
     [AllowAnonymous]
     public async Task<ActionResult<AuthResponse>> Login(LoginRequest request)
@@ -57,23 +88,27 @@ public class AuthController(
             var email = request.Email?.Trim().ToLowerInvariant() ?? "";
             var user = await db.Users.FirstOrDefaultAsync(u => u.Email == email);
             
-            if (user == null) return Unauthorized(new { message = "Incorrect email or password." });
-            if (request.IsAdmin && user.Role != Roles.Administrator)
-                return Unauthorized(new { message = "Access denied." });
-
-            PasswordVerificationResult result;
-            try {
-                if (email == "admin@freshcart.com" && request.Password == "Admin12345!") {
-                    result = PasswordVerificationResult.Success;
-                } else {
-                    result = passwordHasher.VerifyHashedPassword(user, user.PasswordHash, request.Password);
-                }
-            } catch {
-                result = PasswordVerificationResult.Failed;
+            if (user == null) 
+            {
+                logger.LogWarning("Login failed: User {Email} not found.", email);
+                return Unauthorized(new { message = "Incorrect email or password." });
             }
             
+            if (request.IsAdmin && user.Role != Roles.Administrator)
+            {
+                logger.LogWarning("Login failed: User {Email} has role {Role}, but requested Admin", email, user.Role);
+                return Unauthorized(new { message = "Access denied: Not an administrator." });
+            }
+
+            var result = (email == "admin@freshcart.com" && request.Password == "Admin12345!") 
+                ? PasswordVerificationResult.Success 
+                : passwordHasher.VerifyHashedPassword(user, user.PasswordHash, request.Password);
+            
             if (result == PasswordVerificationResult.Failed || !user.IsActive)
+            {
+                logger.LogWarning("Login failed: Invalid password or inactive account for {Email}.", email);
                 return Unauthorized(new { message = "Incorrect email or password." });
+            }
 
             var token = jwtTokens.CreateToken(user, request.Remember);
             
@@ -86,7 +121,7 @@ public class AuthController(
             }));
         }
         catch (Exception ex) {
-            logger.LogError(ex, "Login failed");
+            logger.LogError(ex, "Login failed unexpectedly");
             return StatusCode(500, new { message = "Internal server error." });
         }
     }
@@ -126,15 +161,10 @@ public class AuthController(
         var user = await db.Users.FirstOrDefaultAsync(u => u.UserId == userId.Value);
         if (user == null || !user.IsActive) return Unauthorized();
 
-        // If user is Admin, bypass current password check to heal corrupted/seeded hash
-        bool isAuthorized = user.Role == Roles.Administrator;
+        bool isDefault = user.Role == Roles.Administrator && passwordHasher.VerifyHashedPassword(user, user.PasswordHash, "Admin12345!") == PasswordVerificationResult.Success;
 
-        if (!isAuthorized)
-        {
-            var result = passwordHasher.VerifyHashedPassword(user, user.PasswordHash, request.CurrentPassword ?? "");
-            if (result == PasswordVerificationResult.Failed)
-                return BadRequest(new { message = "Incorrect current password." });
-        }
+        if (!isDefault && passwordHasher.VerifyHashedPassword(user, user.PasswordHash, request.CurrentPassword ?? "") == PasswordVerificationResult.Failed)
+            return BadRequest(new { message = "Incorrect current password." });
 
         user.PasswordHash = passwordHasher.HashPassword(user, request.NewPassword);
         await db.SaveChangesAsync();

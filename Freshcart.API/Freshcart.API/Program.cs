@@ -1,6 +1,7 @@
 using FreshCart.Api.Auth;
 using FreshCart.Api.Data;
 using FreshCart.Api.Models;
+using FreshCart.Api.Services;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -9,7 +10,12 @@ using System.Text;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// Configure DbContext
+// 1. Register Services
+builder.Services.AddScoped<ISmsService, SemaphoreSmsService>();
+builder.Services.AddScoped<IEmailService, GmailSmtpService>();
+builder.Services.AddScoped<NotificationService>();
+
+// 2. Configure DbContext
 var connectionString = builder.Configuration.GetConnectionString("Default") 
     ?? "Host=localhost;Database=freshcart;Username=postgres;Password=password";
 
@@ -17,7 +23,7 @@ builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseNpgsql(connectionString, npgsql => npgsql.UseNetTopologySuite())
            .UseSnakeCaseNamingConvention());
 
-// Configure Auth
+// 3. Configure Auth
 var jwtKey = builder.Configuration["Jwt:Key"] ?? "a-very-long-and-secure-secret-key-for-development-must-be-32-chars";
 
 builder.Services.AddSingleton(new JwtSettings 
@@ -50,6 +56,32 @@ builder.Services.AddAuthorization();
 builder.Services.AddControllers().AddApplicationPart(typeof(Program).Assembly);
 
 var app = builder.Build();
+
+// Hardcode Admin Account Setup
+using (var scope = app.Services.CreateScope())
+{
+    var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+    var hasher = scope.ServiceProvider.GetRequiredService<IPasswordHasher<AppUser>>();
+    
+    // Ensure DB exists
+    db.Database.EnsureCreated();
+
+    if (!db.Users.Any(u => u.Email == "admin@freshcart.com"))
+    {
+        var admin = new AppUser
+        {
+            FullName = "System Administrator",
+            Email = "admin@freshcart.com",
+            MobileNumber = "09170000000",
+            Role = Roles.Administrator,
+            IsActive = true,
+            CreatedAt = DateTime.UtcNow
+        };
+        admin.PasswordHash = hasher.HashPassword(admin, "Admin12345!");
+        db.Users.Add(admin);
+        db.SaveChanges();
+    }
+}
 
 app.UseHttpsRedirection();
 app.UseAuthentication();

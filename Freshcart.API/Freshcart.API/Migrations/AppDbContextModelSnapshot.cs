@@ -35,18 +35,15 @@ namespace FreshCart.Api.Migrations
 
                     b.Property<string>("AddressLine")
                         .IsRequired()
-                        .HasMaxLength(300)
-                        .HasColumnType("character varying(300)")
+                        .HasColumnType("text")
                         .HasColumnName("address_line");
 
                     b.Property<decimal>("Latitude")
-                        .HasPrecision(9, 6)
-                        .HasColumnType("numeric(9,6)")
+                        .HasColumnType("numeric")
                         .HasColumnName("latitude");
 
                     b.Property<decimal>("Longitude")
-                        .HasPrecision(9, 6)
-                        .HasColumnType("numeric(9,6)")
+                        .HasColumnType("numeric")
                         .HasColumnName("longitude");
 
                     b.Property<int>("UserId")
@@ -84,14 +81,12 @@ namespace FreshCart.Api.Migrations
 
                     b.Property<string>("Email")
                         .IsRequired()
-                        .HasMaxLength(256)
-                        .HasColumnType("character varying(256)")
+                        .HasColumnType("text")
                         .HasColumnName("email");
 
                     b.Property<string>("FullName")
                         .IsRequired()
-                        .HasMaxLength(120)
-                        .HasColumnType("character varying(120)")
+                        .HasColumnType("text")
                         .HasColumnName("full_name");
 
                     b.Property<bool>("IsActive")
@@ -100,20 +95,17 @@ namespace FreshCart.Api.Migrations
 
                     b.Property<string>("MobileNumber")
                         .IsRequired()
-                        .HasMaxLength(16)
-                        .HasColumnType("character varying(16)")
+                        .HasColumnType("text")
                         .HasColumnName("mobile_number");
 
                     b.Property<string>("PasswordHash")
                         .IsRequired()
-                        .HasMaxLength(512)
-                        .HasColumnType("character varying(512)")
+                        .HasColumnType("text")
                         .HasColumnName("password_hash");
 
                     b.Property<string>("Role")
                         .IsRequired()
-                        .HasMaxLength(20)
-                        .HasColumnType("character varying(20)")
+                        .HasColumnType("text")
                         .HasColumnName("role");
 
                     b.HasKey("UserId")
@@ -137,8 +129,7 @@ namespace FreshCart.Api.Migrations
 
                     b.Property<string>("Description")
                         .IsRequired()
-                        .HasMaxLength(300)
-                        .HasColumnType("character varying(300)")
+                        .HasColumnType("text")
                         .HasColumnName("description");
 
                     b.Property<bool>("IsActive")
@@ -147,16 +138,11 @@ namespace FreshCart.Api.Migrations
 
                     b.Property<string>("Name")
                         .IsRequired()
-                        .HasMaxLength(80)
-                        .HasColumnType("character varying(80)")
+                        .HasColumnType("text")
                         .HasColumnName("name");
 
                     b.HasKey("CategoryId")
                         .HasName("pk_categories");
-
-                    b.HasIndex("Name")
-                        .IsUnique()
-                        .HasDatabaseName("ix_categories_name");
 
                     b.ToTable("categories", (string)null);
 
@@ -181,41 +167,6 @@ namespace FreshCart.Api.Migrations
                             Description = "Quality cuts",
                             IsActive = true,
                             Name = "Meat & poultry"
-                        },
-                        new
-                        {
-                            CategoryId = 4,
-                            Description = "Fresh catches",
-                            IsActive = true,
-                            Name = "Seafood"
-                        },
-                        new
-                        {
-                            CategoryId = 5,
-                            Description = "Daily essentials",
-                            IsActive = true,
-                            Name = "Dairy & eggs"
-                        },
-                        new
-                        {
-                            CategoryId = 6,
-                            Description = "Cupboard staples",
-                            IsActive = true,
-                            Name = "Rice & pantry"
-                        },
-                        new
-                        {
-                            CategoryId = 7,
-                            Description = "Freshly baked",
-                            IsActive = true,
-                            Name = "Bakery"
-                        },
-                        new
-                        {
-                            CategoryId = 8,
-                            Description = "Home essentials",
-                            IsActive = true,
-                            Name = "Household"
                         });
                 });
 
@@ -247,16 +198,7 @@ namespace FreshCart.Api.Migrations
                     b.HasKey("SlotId")
                         .HasName("pk_delivery_slots");
 
-                    b.HasIndex("SlotDate", "StartTime", "EndTime")
-                        .IsUnique()
-                        .HasDatabaseName("ix_delivery_slots_slot_date_start_time_end_time");
-
-                    b.ToTable("delivery_slots", null, t =>
-                        {
-                            t.HasCheckConstraint("ck_delivery_slots_max_orders", "max_orders > 0");
-
-                            t.HasCheckConstraint("ck_delivery_slots_times", "end_time > start_time");
-                        });
+                    b.ToTable("delivery_slots", (string)null);
                 });
 
             modelBuilder.Entity("FreshCart.Api.Models.DeliveryZone", b =>
@@ -270,12 +212,11 @@ namespace FreshCart.Api.Migrations
 
                     b.Property<Polygon>("Boundary")
                         .IsRequired()
-                        .HasColumnType("geometry(Polygon,4326)")
+                        .HasColumnType("geometry")
                         .HasColumnName("boundary");
 
                     b.Property<decimal>("DeliveryFee")
-                        .HasPrecision(10, 2)
-                        .HasColumnType("numeric(10,2)")
+                        .HasColumnType("numeric")
                         .HasColumnName("delivery_fee");
 
                     b.Property<bool>("IsActive")
@@ -284,22 +225,13 @@ namespace FreshCart.Api.Migrations
 
                     b.Property<string>("Name")
                         .IsRequired()
-                        .HasMaxLength(100)
-                        .HasColumnType("character varying(100)")
+                        .HasColumnType("text")
                         .HasColumnName("name");
 
                     b.HasKey("ZoneId")
                         .HasName("pk_delivery_zones");
 
-                    b.HasIndex("Boundary")
-                        .HasDatabaseName("ix_delivery_zones_boundary");
-
-                    NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex("Boundary"), "gist");
-
-                    b.ToTable("delivery_zones", null, t =>
-                        {
-                            t.HasCheckConstraint("ck_delivery_zones_fee", "delivery_fee >= 0");
-                        });
+                    b.ToTable("delivery_zones", (string)null);
                 });
 
             modelBuilder.Entity("FreshCart.Api.Models.InventoryBatch", b =>
@@ -320,8 +252,7 @@ namespace FreshCart.Api.Migrations
                         .HasColumnName("product_id");
 
                     b.Property<decimal>("Quantity")
-                        .HasPrecision(12, 3)
-                        .HasColumnType("numeric(12,3)")
+                        .HasColumnType("numeric")
                         .HasColumnName("quantity");
 
                     b.Property<DateTime>("ReceivedAt")
@@ -331,13 +262,10 @@ namespace FreshCart.Api.Migrations
                     b.HasKey("BatchId")
                         .HasName("pk_inventory_batches");
 
-                    b.HasIndex("ProductId", "ExpiryDate")
-                        .HasDatabaseName("ix_inventory_batches_product_id_expiry_date");
+                    b.HasIndex("ProductId")
+                        .HasDatabaseName("ix_inventory_batches_product_id");
 
-                    b.ToTable("inventory_batches", null, t =>
-                        {
-                            t.HasCheckConstraint("ck_inventory_batches_quantity", "quantity >= 0");
-                        });
+                    b.ToTable("inventory_batches", (string)null);
                 });
 
             modelBuilder.Entity("FreshCart.Api.Models.Notification", b =>
@@ -349,16 +277,13 @@ namespace FreshCart.Api.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("NotificationId"));
 
-                    b.Property<string>("Channel")
-                        .IsRequired()
-                        .HasMaxLength(10)
-                        .HasColumnType("character varying(10)")
+                    b.Property<int>("Channel")
+                        .HasColumnType("integer")
                         .HasColumnName("channel");
 
                     b.Property<string>("Message")
                         .IsRequired()
-                        .HasMaxLength(500)
-                        .HasColumnType("character varying(500)")
+                        .HasColumnType("text")
                         .HasColumnName("message");
 
                     b.Property<int>("OrderId")
@@ -369,10 +294,8 @@ namespace FreshCart.Api.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("sent_at");
 
-                    b.Property<string>("Status")
-                        .IsRequired()
-                        .HasMaxLength(10)
-                        .HasColumnType("character varying(10)")
+                    b.Property<int>("Status")
+                        .HasColumnType("integer")
                         .HasColumnName("status");
 
                     b.HasKey("NotificationId")
@@ -413,21 +336,17 @@ namespace FreshCart.Api.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("slot_id");
 
-                    b.Property<string>("Status")
-                        .IsRequired()
-                        .HasMaxLength(20)
-                        .HasColumnType("character varying(20)")
+                    b.Property<int>("Status")
+                        .HasColumnType("integer")
                         .HasColumnName("status");
 
                     b.Property<string>("SubstitutionPref")
                         .IsRequired()
-                        .HasMaxLength(20)
-                        .HasColumnType("character varying(20)")
+                        .HasColumnType("text")
                         .HasColumnName("substitution_pref");
 
                     b.Property<decimal>("TotalAmount")
-                        .HasPrecision(12, 2)
-                        .HasColumnType("numeric(12,2)")
+                        .HasColumnType("numeric")
                         .HasColumnName("total_amount");
 
                     b.HasKey("OrderId")
@@ -436,17 +355,17 @@ namespace FreshCart.Api.Migrations
                     b.HasIndex("AddressId")
                         .HasDatabaseName("ix_orders_address_id");
 
+                    b.HasIndex("CustomerId")
+                        .HasDatabaseName("ix_orders_customer_id");
+
                     b.HasIndex("PickerId")
                         .HasDatabaseName("ix_orders_picker_id");
 
                     b.HasIndex("RiderId")
                         .HasDatabaseName("ix_orders_rider_id");
 
-                    b.HasIndex("CustomerId", "Status")
-                        .HasDatabaseName("ix_orders_customer_id_status");
-
-                    b.HasIndex("SlotId", "Status")
-                        .HasDatabaseName("ix_orders_slot_id_status");
+                    b.HasIndex("SlotId")
+                        .HasDatabaseName("ix_orders_slot_id");
 
                     b.ToTable("orders", (string)null);
                 });
@@ -461,13 +380,11 @@ namespace FreshCart.Api.Migrations
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("OrderItemId"));
 
                     b.Property<decimal?>("ActualWeight")
-                        .HasPrecision(8, 3)
-                        .HasColumnType("numeric(8,3)")
+                        .HasColumnType("numeric")
                         .HasColumnName("actual_weight");
 
                     b.Property<decimal>("LineTotal")
-                        .HasPrecision(12, 2)
-                        .HasColumnType("numeric(12,2)")
+                        .HasColumnType("numeric")
                         .HasColumnName("line_total");
 
                     b.Property<int>("OrderId")
@@ -483,8 +400,7 @@ namespace FreshCart.Api.Migrations
                         .HasColumnName("quantity");
 
                     b.Property<decimal>("UnitPrice")
-                        .HasPrecision(12, 2)
-                        .HasColumnType("numeric(12,2)")
+                        .HasColumnType("numeric")
                         .HasColumnName("unit_price");
 
                     b.HasKey("OrderItemId")
@@ -496,10 +412,7 @@ namespace FreshCart.Api.Migrations
                     b.HasIndex("ProductId")
                         .HasDatabaseName("ix_order_items_product_id");
 
-                    b.ToTable("order_items", null, t =>
-                        {
-                            t.HasCheckConstraint("ck_order_items_quantity", "quantity > 0");
-                        });
+                    b.ToTable("order_items", (string)null);
                 });
 
             modelBuilder.Entity("FreshCart.Api.Models.Payment", b =>
@@ -512,20 +425,17 @@ namespace FreshCart.Api.Migrations
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("PaymentId"));
 
                     b.Property<decimal>("Amount")
-                        .HasPrecision(12, 2)
-                        .HasColumnType("numeric(12,2)")
+                        .HasColumnType("numeric")
                         .HasColumnName("amount");
 
                     b.Property<string>("GatewayRef")
                         .IsRequired()
-                        .HasMaxLength(100)
-                        .HasColumnType("character varying(100)")
+                        .HasColumnType("text")
                         .HasColumnName("gateway_ref");
 
                     b.Property<string>("Method")
                         .IsRequired()
-                        .HasMaxLength(30)
-                        .HasColumnType("character varying(30)")
+                        .HasColumnType("text")
                         .HasColumnName("method");
 
                     b.Property<int>("OrderId")
@@ -536,18 +446,12 @@ namespace FreshCart.Api.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("paid_at");
 
-                    b.Property<string>("Status")
-                        .IsRequired()
-                        .HasMaxLength(10)
-                        .HasColumnType("character varying(10)")
+                    b.Property<int>("Status")
+                        .HasColumnType("integer")
                         .HasColumnName("status");
 
                     b.HasKey("PaymentId")
                         .HasName("pk_payments");
-
-                    b.HasIndex("GatewayRef")
-                        .IsUnique()
-                        .HasDatabaseName("ix_payments_gateway_ref");
 
                     b.HasIndex("OrderId")
                         .HasDatabaseName("ix_payments_order_id");
@@ -570,13 +474,11 @@ namespace FreshCart.Api.Migrations
 
                     b.Property<string>("Description")
                         .IsRequired()
-                        .HasMaxLength(1000)
-                        .HasColumnType("character varying(1000)")
+                        .HasColumnType("text")
                         .HasColumnName("description");
 
                     b.Property<string>("ImageUrl")
-                        .HasMaxLength(500)
-                        .HasColumnType("character varying(500)")
+                        .HasColumnType("text")
                         .HasColumnName("image_url");
 
                     b.Property<bool>("IsActive")
@@ -585,19 +487,15 @@ namespace FreshCart.Api.Migrations
 
                     b.Property<string>("Name")
                         .IsRequired()
-                        .HasMaxLength(150)
-                        .HasColumnType("character varying(150)")
+                        .HasColumnType("text")
                         .HasColumnName("name");
 
-                    b.Property<string>("PricingType")
-                        .IsRequired()
-                        .HasMaxLength(10)
-                        .HasColumnType("character varying(10)")
+                    b.Property<int>("PricingType")
+                        .HasColumnType("integer")
                         .HasColumnName("pricing_type");
 
                     b.Property<decimal>("ReorderLevel")
-                        .HasPrecision(12, 3)
-                        .HasColumnType("numeric(12,3)")
+                        .HasColumnType("numeric")
                         .HasColumnName("reorder_level");
 
                     b.Property<decimal>("StockQty")
@@ -607,8 +505,7 @@ namespace FreshCart.Api.Migrations
 
                     b.Property<string>("Unit")
                         .IsRequired()
-                        .HasMaxLength(30)
-                        .HasColumnType("character varying(30)")
+                        .HasColumnType("text")
                         .HasColumnName("unit");
 
                     b.Property<decimal>("UnitPrice")
@@ -622,16 +519,47 @@ namespace FreshCart.Api.Migrations
                     b.HasIndex("CategoryId")
                         .HasDatabaseName("ix_products_category_id");
 
-                    b.HasIndex("Name")
-                        .HasDatabaseName("ix_products_name");
+                    b.ToTable("products", (string)null);
 
-                    b.ToTable("products", null, t =>
+                    b.HasData(
+                        new
                         {
-                            t.HasCheckConstraint("ck_products_reorder_level", "reorder_level >= 0");
-
-                            t.HasCheckConstraint("ck_products_stock_qty", "stock_qty >= 0");
-
-                            t.HasCheckConstraint("ck_products_unit_price", "unit_price >= 0");
+                            ProductId = 1,
+                            CategoryId = 1,
+                            Description = "",
+                            IsActive = true,
+                            Name = "Farm-fresh tomatoes",
+                            PricingType = 1,
+                            ReorderLevel = 0m,
+                            StockQty = 50m,
+                            Unit = "kg",
+                            UnitPrice = 120.00m
+                        },
+                        new
+                        {
+                            ProductId = 2,
+                            CategoryId = 2,
+                            Description = "",
+                            IsActive = true,
+                            Name = "Sweet Lakatan bananas",
+                            PricingType = 1,
+                            ReorderLevel = 0m,
+                            StockQty = 100m,
+                            Unit = "kg",
+                            UnitPrice = 95.00m
+                        },
+                        new
+                        {
+                            ProductId = 3,
+                            CategoryId = 3,
+                            Description = "",
+                            IsActive = true,
+                            Name = "Quality Chicken Breast",
+                            PricingType = 1,
+                            ReorderLevel = 0m,
+                            StockQty = 30m,
+                            Unit = "kg",
+                            UnitPrice = 280.00m
                         });
                 });
 
@@ -645,8 +573,7 @@ namespace FreshCart.Api.Migrations
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("RefundId"));
 
                     b.Property<decimal>("Amount")
-                        .HasPrecision(12, 2)
-                        .HasColumnType("numeric(12,2)")
+                        .HasColumnType("numeric")
                         .HasColumnName("amount");
 
                     b.Property<int>("OrderItemId")
@@ -659,8 +586,7 @@ namespace FreshCart.Api.Migrations
 
                     b.Property<string>("Reason")
                         .IsRequired()
-                        .HasMaxLength(300)
-                        .HasColumnType("character varying(300)")
+                        .HasColumnType("text")
                         .HasColumnName("reason");
 
                     b.HasKey("RefundId")
@@ -672,10 +598,7 @@ namespace FreshCart.Api.Migrations
                     b.HasIndex("PaymentId")
                         .HasDatabaseName("ix_refunds_payment_id");
 
-                    b.ToTable("refunds", null, t =>
-                        {
-                            t.HasCheckConstraint("ck_refunds_amount", "amount > 0");
-                        });
+                    b.ToTable("refunds", (string)null);
                 });
 
             modelBuilder.Entity("FreshCart.Api.Models.Address", b =>
@@ -683,14 +606,13 @@ namespace FreshCart.Api.Migrations
                     b.HasOne("FreshCart.Api.Models.AppUser", "User")
                         .WithMany("Addresses")
                         .HasForeignKey("UserId")
-                        .OnDelete(DeleteBehavior.Restrict)
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_addresses_users_user_id");
 
                     b.HasOne("FreshCart.Api.Models.DeliveryZone", "Zone")
                         .WithMany("Addresses")
                         .HasForeignKey("ZoneId")
-                        .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("fk_addresses_delivery_zones_zone_id");
 
                     b.Navigation("User");
@@ -703,7 +625,7 @@ namespace FreshCart.Api.Migrations
                     b.HasOne("FreshCart.Api.Models.Product", "Product")
                         .WithMany("Batches")
                         .HasForeignKey("ProductId")
-                        .OnDelete(DeleteBehavior.Restrict)
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_inventory_batches_products_product_id");
 
@@ -715,7 +637,7 @@ namespace FreshCart.Api.Migrations
                     b.HasOne("FreshCart.Api.Models.Order", "Order")
                         .WithMany("Notifications")
                         .HasForeignKey("OrderId")
-                        .OnDelete(DeleteBehavior.Restrict)
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_notifications_orders_order_id");
 
@@ -727,7 +649,7 @@ namespace FreshCart.Api.Migrations
                     b.HasOne("FreshCart.Api.Models.Address", "Address")
                         .WithMany("Orders")
                         .HasForeignKey("AddressId")
-                        .OnDelete(DeleteBehavior.Restrict)
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_orders_addresses_address_id");
 
@@ -753,7 +675,7 @@ namespace FreshCart.Api.Migrations
                     b.HasOne("FreshCart.Api.Models.DeliverySlot", "Slot")
                         .WithMany("Orders")
                         .HasForeignKey("SlotId")
-                        .OnDelete(DeleteBehavior.Restrict)
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_orders_delivery_slots_slot_id");
 
@@ -780,7 +702,7 @@ namespace FreshCart.Api.Migrations
                     b.HasOne("FreshCart.Api.Models.Product", "Product")
                         .WithMany("OrderItems")
                         .HasForeignKey("ProductId")
-                        .OnDelete(DeleteBehavior.Restrict)
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_order_items_products_product_id");
 
@@ -794,7 +716,7 @@ namespace FreshCart.Api.Migrations
                     b.HasOne("FreshCart.Api.Models.Order", "Order")
                         .WithMany("Payments")
                         .HasForeignKey("OrderId")
-                        .OnDelete(DeleteBehavior.Restrict)
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_payments_orders_order_id");
 
@@ -806,7 +728,7 @@ namespace FreshCart.Api.Migrations
                     b.HasOne("FreshCart.Api.Models.Category", "Category")
                         .WithMany("Products")
                         .HasForeignKey("CategoryId")
-                        .OnDelete(DeleteBehavior.Restrict)
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_products_categories_category_id");
 
@@ -818,14 +740,14 @@ namespace FreshCart.Api.Migrations
                     b.HasOne("FreshCart.Api.Models.OrderItem", "OrderItem")
                         .WithMany("Refunds")
                         .HasForeignKey("OrderItemId")
-                        .OnDelete(DeleteBehavior.Restrict)
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_refunds_order_items_order_item_id");
 
                     b.HasOne("FreshCart.Api.Models.Payment", "Payment")
                         .WithMany("Refunds")
                         .HasForeignKey("PaymentId")
-                        .OnDelete(DeleteBehavior.Restrict)
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_refunds_payments_payment_id");
 

@@ -14,7 +14,7 @@ export default function LoginPage() {
   const location = useLocation();
   const { setSession } = useAuth();
 
-  const redirectTo = (location.state as { from?: string } | null)?.from || "/";
+  const redirectTo = (location.state as { from?: string } | null)?.from;
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -37,16 +37,18 @@ export default function LoginPage() {
     try {
       const res = await api<AuthResponse>("/auth/login", {
         method: "POST",
-        body: JSON.stringify({
-          email: email.trim(),
-          password,
-          remember,
-          isAdmin,
-        }),
+        body: JSON.stringify({ email: email.trim(), password, remember, isAdmin }),
       });
 
-      setSession(res.token, res.user, remember);
-      navigate(redirectTo, { replace: true });
+      setSession(res.token, res.user as any, remember);
+      
+      // Navigate based on role
+      const user = res.user as any;
+      if (user.role === "Administrator") {
+        navigate("/admin", { replace: true });
+      } else {
+        navigate(redirectTo || "/", { replace: true });
+      }
     } catch (err) {
       setServerError(friendlyAuthError(err));
     } finally {
@@ -79,10 +81,7 @@ export default function LoginPage() {
           {loading ? "Signing in…" : <>Sign in <ArrowRight size={16} /></>}
         </button>
       </form>
-
-      <p className="mt-6 text-center text-sm text-muted">
-        New to FreshCart? <Link to="/register" className="font-semibold text-brand hover:underline">Create an account</Link>
-      </p>
+      <p className="mt-6 text-center text-sm text-muted">New to FreshCart? <Link to="/register" className="font-semibold text-brand hover:underline">Create an account</Link></p>
     </>
   );
 }
