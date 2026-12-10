@@ -8,12 +8,20 @@ import CheckoutPage from "./pages/CheckoutPage";
 import LoginPage from "./pages/LoginPage";
 import RegisterPage from "./pages/RegisterPage";
 import AccountPage from "./pages/AccountPage";
+import SetLocationPage from "./pages/SetLocationPage";
+import ProductPage from "./pages/ProductPage";
 
 export default function App() {
   return (
     <Routes>
       <Route element={<Layout />}>
         <Route index element={<HomePage />} />
+        
+        {/* Route for product details */}
+        <Route path="product/:id" element={<ProductPage />} />
+        
+        {/* Route for location setting */}
+        <Route path="set-location" element={<SetLocationPage />} />
 
         {/* Protected customer account route */}
         <Route element={<RequireAuth />}>

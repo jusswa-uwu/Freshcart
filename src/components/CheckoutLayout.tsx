@@ -14,7 +14,6 @@ export default function CheckoutLayout() {
         userName={firstName}
         onSignOut={profile ? signOut : undefined}
         deliverTo="Home, Quezon City"
-        cartCount={4}
         hideNav
       />
       <div className="flex-1">

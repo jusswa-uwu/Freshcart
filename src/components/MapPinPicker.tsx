@@ -11,6 +11,12 @@ L.Icon.Default.mergeOptions({
   shadowUrl: "https://unpkg.com/leaflet@1.7.1/dist/images/marker-shadow.png",
 });
 
+// Cebu City Bounding Box (Rough approximation)
+const CEBU_BOUNDS = L.latLngBounds(
+  L.latLng(10.15, 123.75), // Southwest
+  L.latLng(10.45, 124.00)  // Northeast
+);
+
 interface Props {
   lat: number;
   lng: number;
@@ -32,7 +38,14 @@ function MapEvents({ onLocationChange }: { onLocationChange: (lat: number, lng: 
   const map = useMapEvents({
     moveend: () => {
       const center = map.getCenter();
-      onLocationChange(center.lat, center.lng);
+      // Enforce Cebu bounds
+      if (CEBU_BOUNDS.contains(center)) {
+        onLocationChange(center.lat, center.lng);
+      } else {
+        // Snap back to center if out of bounds
+        map.panTo([10.3157, 123.8854]);
+        alert("Please stay within Cebu City service area.");
+      }
     },
   });
   return null;
@@ -41,7 +54,7 @@ function MapEvents({ onLocationChange }: { onLocationChange: (lat: number, lng: 
 export default function MapPinPicker({ lat, lng, pinnedLat, pinnedLng, onLocationChange, onPin }: Props) {
   return (
     <div className="h-full w-full rounded-lg overflow-hidden relative">
-      <MapContainer center={[lat, lng]} zoom={16} className="h-full w-full">
+      <MapContainer center={[lat, lng]} zoom={13} className="h-full w-full" maxBounds={CEBU_BOUNDS}>
         <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
         <MapUpdater lat={lat} lng={lng} />
         <MapEvents onLocationChange={onLocationChange} />
@@ -50,7 +63,6 @@ export default function MapPinPicker({ lat, lng, pinnedLat, pinnedLng, onLocatio
         )}
       </MapContainer>
       
-      {/* Crosshair overlay in the exact center */}
       <div className="absolute inset-0 flex items-center justify-center pointer-events-none z-[1000]">
         <div className="w-8 h-8 border-2 border-brand rounded-full flex items-center justify-center relative">
           <div className="absolute w-full h-[2px] bg-brand"></div>

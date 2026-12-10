@@ -34,3 +34,4 @@ dist-ssr
 # C# build files
 **/bin/
 **/obj/
+".env" 
