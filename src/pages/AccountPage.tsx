@@ -36,10 +36,7 @@ function ProfileForm({ profile }: { profile: Profile }) {
     try {
       await api<Profile>("/auth/profile", {
         method: "PUT",
-        body: JSON.stringify({
-          fullName: fullName.trim(),
-          mobileNumber: cleanMobile,
-        }),
+        body: JSON.stringify({ fullName: fullName.trim(), mobileNumber: cleanMobile }),
       });
       await refreshProfile();
       setSaved(true);
@@ -53,82 +50,59 @@ function ProfileForm({ profile }: { profile: Profile }) {
   return (
     <form onSubmit={handleSave} noValidate className="mt-6 space-y-5">
       {serverError && <div role="alert" className="rounded-lg bg-[#fdecea] px-4 py-3 text-sm text-[#b42318]">{serverError}</div>}
-      {saved && <div role="status" className="flex items-center gap-2 rounded-lg bg-brand-soft px-4 py-3 text-sm font-medium text-brand"><Check size={16} /> Your profile details have been saved.</div>}
+      {saved && <div role="status" className="flex items-center gap-2 rounded-lg bg-brand-soft px-4 py-3 text-sm font-medium text-brand"><Check size={16} /> Profile saved!</div>}
       <TextField label="Full name" autoComplete="name" placeholder="Alex Reyes" value={fullName} onChange={(e) => setFullName(e.target.value)} error={errors.fullName} />
       <TextField label="Mobile number" type="tel" autoComplete="tel" placeholder="0917 123 4567" hint="Used for SMS notifications." value={mobile} onChange={(e) => setMobile(e.target.value)} error={errors.mobile} />
-      <button type="submit" disabled={saving} className="flex h-12 items-center justify-center rounded-lg bg-brand px-6 text-sm font-semibold text-white hover:bg-brand-deep disabled:opacity-60">
-        {saving ? "Saving…" : "Save changes"}
-      </button>
+      <button type="submit" disabled={saving} className="h-12 bg-brand text-white font-semibold rounded-lg px-6">{saving ? "Saving…" : "Save changes"}</button>
     </form>
   );
 }
 
 function PasswordForm() {
-  const [currentPassword, setCurrentPassword] = useState("");
-  const [newPassword, setNewPassword] = useState("");
-  const [confirmPassword, setConfirmPassword] = useState("");
-  const [errors, setErrors] = useState<{ current?: string; next?: string; confirm?: string }>({});
-  const [serverError, setServerError] = useState("");
+  const [current, setCurrent] = useState("");
+  const [next, setNext] = useState("");
+  const [confirm, setConfirm] = useState("");
+  const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
   const [saving, setSaving] = useState(false);
 
-  async function handleChangePassword(e: React.FormEvent) {
+  async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    setServerError("");
-    setSaved(false);
-
-    const nextErrs: typeof errors = {};
-    if (!currentPassword) nextErrs.current = "Enter your current password.";
-    if (newPassword.length < 8 || !/\d/.test(newPassword)) nextErrs.next = "Use at least 8 characters, including a number.";
-    if (confirmPassword !== newPassword) nextErrs.confirm = "Passwords don’t match.";
-    setErrors(nextErrs);
-    if (Object.keys(nextErrs).length > 0) return;
-
+    setError("");
+    if (next !== confirm) { setError("Passwords don't match."); return; }
     setSaving(true);
     try {
-      await api<{ message: string }>("/auth/change-password", {
-        method: "POST",
-        body: JSON.stringify({ currentPassword, newPassword }),
-      });
-      setCurrentPassword("");
-      setNewPassword("");
-      setConfirmPassword("");
+      await api("/auth/change-password", { method: "POST", body: JSON.stringify({ currentPassword: current, newPassword: next }) });
       setSaved(true);
-    } catch (err) {
-      setServerError(friendlyAuthError(err));
-    } finally {
-      setSaving(false);
-    }
+      setCurrent(""); setNext(""); setConfirm("");
+    } catch (err) { setError(friendlyAuthError(err)); } finally { setSaving(false); }
   }
 
   return (
-    <form onSubmit={handleChangePassword} noValidate className="mt-6 space-y-5">
-      {serverError && <div role="alert" className="rounded-lg bg-[#fdecea] px-4 py-3 text-sm text-[#b42318]">{serverError}</div>}
-      {saved && <div role="status" className="flex items-center gap-2 rounded-lg bg-brand-soft px-4 py-3 text-sm font-medium text-brand"><Check size={16} /> Your password has been updated.</div>}
-      <PasswordField label="Current password" autoComplete="current-password" value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} error={errors.current} />
-      <PasswordField label="New password" autoComplete="new-password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} error={errors.next} />
-      <PasswordField label="Confirm new password" autoComplete="new-password" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} error={errors.confirm} />
-      <button type="submit" disabled={saving} className="flex h-12 items-center justify-center rounded-lg border border-brand bg-white px-6 text-sm font-semibold text-brand hover:bg-brand-soft disabled:opacity-60">
-        {saving ? "Updating…" : "Update password"}
-      </button>
+    <form onSubmit={handleSubmit} className="mt-6 space-y-5">
+      {error && <div className="text-red-600 text-sm">{error}</div>}
+      {saved && <div className="text-brand text-sm">Password updated!</div>}
+      <PasswordField label="Current password" value={current} onChange={(e) => setCurrent(e.target.value)} />
+      <PasswordField label="New password" value={next} onChange={(e) => setNext(e.target.value)} />
+      <PasswordField label="Confirm password" value={confirm} onChange={(e) => setConfirm(e.target.value)} />
+      <button type="submit" className="h-12 border border-brand text-brand font-semibold rounded-lg px-6">{saving ? "Updating..." : "Update password"}</button>
     </form>
   );
 }
 
 export default function AccountPage() {
-  const navigate = useNavigate();
   const { profile, signOut } = useAuth();
-
+  const navigate = useNavigate();
   if (!profile) return null;
 
   return (
-    <main className="mx-auto max-w-[840px] px-6 py-12">
+    <main className="max-w-2xl mx-auto p-8 space-y-8">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <p className="text-[11px] font-semibold tracking-[0.2em] text-brand uppercase">Your account</p>
           <h1 className="mt-2 text-4xl font-bold tracking-tight">{profile.fullName}</h1>
         </div>
-        <button type="button" onClick={() => { signOut(); navigate("/"); }} className="flex h-11 items-center gap-2 rounded-lg border border-line bg-white px-4 text-sm font-semibold text-ink hover:border-brand hover:text-brand">
+        <button onClick={() => { signOut(); navigate("/"); }} className="flex h-11 items-center gap-2 rounded-lg border border-line bg-white px-4 text-sm font-semibold text-ink hover:border-brand hover:text-brand">
           <LogOut size={16} /> Sign out
         </button>
       </div>

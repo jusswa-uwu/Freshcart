@@ -10,6 +10,7 @@ import RegisterPage from "./pages/RegisterPage";
 import AccountPage from "./pages/AccountPage";
 import SetLocationPage from "./pages/SetLocationPage";
 import ProductPage from "./pages/ProductPage";
+import AdminDashboard from "./pages/AdminDashboard";
 
 export default function App() {
   return (
@@ -17,16 +18,18 @@ export default function App() {
       <Route element={<Layout />}>
         <Route index element={<HomePage />} />
         
-        {/* Route for product details */}
         <Route path="product/:id" element={<ProductPage />} />
-        
-        {/* Route for location setting */}
         <Route path="set-location" element={<SetLocationPage />} />
 
         {/* Protected customer account route */}
         <Route element={<RequireAuth />}>
           <Route path="account" element={<AccountPage />} />
         </Route>
+      </Route>
+
+      {/* Admin Protected Dashboard */}
+      <Route element={<RequireAuth roles={['Administrator']} />}>
+        <Route path="admin" element={<AdminDashboard />} />
       </Route>
 
       {/* Protected checkout route */}

@@ -19,17 +19,15 @@ export default function LoginPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [remember, setRemember] = useState(true);
-  const [errors, setErrors] = useState<{ email?: string; password?: string }>(
-    {},
-  );
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [errors, setErrors] = useState<{ email?: string; password?: string }>({});
   const [serverError, setServerError] = useState("");
   const [loading, setLoading] = useState(false);
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     const next: typeof errors = {};
-    if (!emailRe.test(email.trim()))
-      next.email = "Enter a valid email address.";
+    if (!emailRe.test(email.trim())) next.email = "Enter a valid email address.";
     if (!password) next.password = "Enter your password.";
     setErrors(next);
     setServerError("");
@@ -43,6 +41,7 @@ export default function LoginPage() {
           email: email.trim(),
           password,
           remember,
+          isAdmin,
         }),
       });
 
@@ -60,75 +59,29 @@ export default function LoginPage() {
       <h1 className="text-4xl font-bold tracking-tight">Welcome back.</h1>
       <p className="mt-2 text-muted">Sign in to keep shopping fresh.</p>
 
-      <form
-        onSubmit={handleSubmit}
-        noValidate
-        className="mt-8 space-y-5 rounded-2xl border border-line bg-white p-8"
-      >
-        {serverError && (
-          <div
-            role="alert"
-            className="rounded-lg bg-[#fdecea] px-4 py-3 text-sm text-[#b42318]"
-          >
-            {serverError}
-          </div>
-        )}
-
-        <TextField
-          label="Email address"
-          type="email"
-          autoComplete="email"
-          placeholder="you@example.com"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          error={errors.email}
-        />
-
-        <PasswordField
-          label="Password"
-          autoComplete="current-password"
-          placeholder="Your password"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          error={errors.password}
-        />
-
+      <form onSubmit={handleSubmit} noValidate className="mt-8 space-y-5 rounded-2xl border border-line bg-white p-8">
+        {serverError && <div role="alert" className="rounded-lg bg-[#fdecea] px-4 py-3 text-sm text-[#b42318]">{serverError}</div>}
+        <TextField label="Email address" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} error={errors.email} />
+        <PasswordField label="Password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} error={errors.password} />
+        
         <div className="flex items-center justify-between text-sm">
           <label className="flex cursor-pointer items-center gap-2">
-            <input
-              type="checkbox"
-              checked={remember}
-              onChange={(e) => setRemember(e.target.checked)}
-              className="size-4 accent-brand"
-            />
+            <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} className="size-4 accent-brand" />
             Keep me signed in
+          </label>
+          <label className="flex cursor-pointer items-center gap-2 text-brand font-semibold">
+            <input type="checkbox" checked={isAdmin} onChange={(e) => setIsAdmin(e.target.checked)} className="size-4 accent-brand" />
+            Admin Login
           </label>
         </div>
 
-        <button
-          type="submit"
-          disabled={loading}
-          className="flex h-12 w-full items-center justify-center gap-3 rounded-lg bg-brand text-sm font-semibold text-white hover:bg-brand-deep disabled:opacity-60"
-        >
-          {loading ? (
-            "Signing in…"
-          ) : (
-            <>
-              Sign in
-              <ArrowRight size={16} />
-            </>
-          )}
+        <button type="submit" disabled={loading} className="flex h-12 w-full items-center justify-center gap-3 rounded-lg bg-brand text-sm font-semibold text-white hover:bg-brand-deep disabled:opacity-60">
+          {loading ? "Signing in…" : <>Sign in <ArrowRight size={16} /></>}
         </button>
       </form>
 
       <p className="mt-6 text-center text-sm text-muted">
-        New to FreshCart?{" "}
-        <Link
-          to="/register"
-          className="font-semibold text-brand hover:underline"
-        >
-          Create an account
-        </Link>
+        New to FreshCart? <Link to="/register" className="font-semibold text-brand hover:underline">Create an account</Link>
       </p>
     </>
   );

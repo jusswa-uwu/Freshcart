@@ -1,6 +1,11 @@
 @FreshCart.Api_HostAddress = http://localhost:5267
 
-GET {{FreshCart.Api_HostAddress}}/weatherforecast/
+POST {{FreshCart.Api_HostAddress}}/api/auth/seed-admin
+Accept: application/json
+
+###
+
+GET {{FreshCart.Api_HostAddress}}/api/delivery/zones
 Accept: application/json
 
 ###
