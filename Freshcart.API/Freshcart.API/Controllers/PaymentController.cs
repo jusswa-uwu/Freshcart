@@ -1,3 +1,4 @@
+using FreshCart.Api.Data;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using System.Net.Http.Headers;
@@ -9,7 +10,7 @@ namespace FreshCart.Api.Controllers;
 [ApiController]
 [Route("api/payments")]
 [Authorize]
-public class PaymentController(IConfiguration config) : ControllerBase
+public class PaymentController(AppDbContext db, IConfiguration config) : ControllerBase
 {
     private readonly string _clientId = config["PayPal:ClientId"] ?? throw new Exception("PayPal ClientId missing");
     private readonly string _clientSecret = config["PayPal:Secret"] ?? throw new Exception("PayPal Secret missing");
@@ -28,9 +29,29 @@ public class PaymentController(IConfiguration config) : ControllerBase
         };
 
         var response = await client.PostAsJsonAsync("https://api-m.sandbox.paypal.com/v2/checkout/orders", payload);
-        var order = await response.Content.ReadFromJsonAsync<JsonElement>();
+        
+        if (!response.IsSuccessStatusCode) {
+            var error = await response.Content.ReadAsStringAsync();
+            return BadRequest(new { message = "PayPal order creation failed: " + error });
+        }
 
-        return Ok(order);
+        var order = await response.Content.ReadFromJsonAsync<JsonElement>();
+        var orderId = order.GetProperty("id").GetString();
+
+        return Ok(new { id = orderId });
+    }
+
+    [HttpPost("capture-order")]
+    public async Task<IActionResult> CaptureOrder([FromBody] CaptureRequest request)
+    {
+        var accessToken = await GetPayPalAccessToken();
+        using var client = new HttpClient();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+
+        var response = await client.PostAsync($"https://api-m.sandbox.paypal.com/v2/checkout/orders/{request.OrderId}/capture", null);
+        var result = await response.Content.ReadFromJsonAsync<JsonElement>();
+
+        return Ok(result);
     }
 
     private async Task<string> GetPayPalAccessToken()
@@ -47,4 +68,5 @@ public class PaymentController(IConfiguration config) : ControllerBase
     }
 
     public record CheckoutRequest(decimal Amount);
+    public record CaptureRequest(string OrderId);
 }

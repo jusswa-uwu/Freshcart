@@ -1,2 +1,10 @@
-FreshCart.Api.Controllers.AuthController[0]
-      Login failed: Invalid password or inactive account for admin@freshcart.com.
+Download the React DevTools for a better development experience: https://react.dev/link/react-devtools
+CheckoutPage.tsx:48 PAYPAL CLIENT ID from ENV: AXiJIztCmwJq69tCPilXQcLbbTe0-zKu0LoaNnwKZlJiNgE8dgDVLM2uGy9hg6jcYtAmB2VZ2aGFRiFq
+CheckoutPage.tsx:48 PAYPAL CLIENT ID from ENV: AXiJIztCmwJq69tCPilXQcLbbTe0-zKu0LoaNnwKZlJiNgE8dgDVLM2uGy9hg6jcYtAmB2VZ2aGFRiFq
+CheckoutPage.tsx:54 Current Window PayPal status: undefined
+CheckoutPage.tsx:85 PayPal SDK not ready, retrying...
+CheckoutPage.tsx:54 Current Window PayPal status: undefined
+CheckoutPage.tsx:85 PayPal SDK not ready, retrying...
+CheckoutPage.tsx:48 PAYPAL CLIENT ID from ENV: AXiJIztCmwJq69tCPilXQcLbbTe0-zKu0LoaNnwKZlJiNgE8dgDVLM2uGy9hg6jcYtAmB2VZ2aGFRiFq
+CheckoutPage.tsx:48 PAYPAL CLIENT ID from ENV: AXiJIztCmwJq69tCPilXQcLbbTe0-zKu0LoaNnwKZlJiNgE8dgDVLM2uGy9hg6jcYtAmB2VZ2aGFRiFq
+28CheckoutPage.tsx:85 PayPal SDK not ready, retrying...
