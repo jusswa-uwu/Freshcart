@@ -35,4 +35,4 @@ dist-ssr
 **/bin/
 **/obj/
 ".env" 
-error log.txt
+Error log.txt
