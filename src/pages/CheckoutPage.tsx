@@ -25,7 +25,7 @@ export default function CheckoutPage() {
   const subtotal = cart.reduce((sum, item) => sum + (item.price * item.quantity), 0);
   const total = subtotal + (zoneStatus?.fee || 0);
 
-  // 1. Load PayPal SDK safely
+  //Load PayPal SDK safely
   useEffect(() => {
     if (document.getElementById("paypal-sdk")) {
       setSdkLoaded(true);
@@ -39,7 +39,7 @@ export default function CheckoutPage() {
     document.body.appendChild(script);
   }, []);
 
-  // 2. Render PayPal button
+  //Render PayPal button
   useEffect(() => {
     if (paymentMethod === 'paypal' && sdkLoaded && window.paypal && zoneStatus?.inZone && paypalRef.current) {
       paypalRef.current.innerHTML = ""; // Reset container
@@ -65,7 +65,7 @@ export default function CheckoutPage() {
   async function handleCodSubmit() {
     if (!zoneStatus?.inZone) return;
     alert("Cash on Delivery Order placed! Total: ₱" + total.toFixed(2));
-    // Here you would call your order creation API for COD
+ 
   }
 
   async function handlePin() {
