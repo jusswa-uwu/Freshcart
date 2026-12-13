@@ -5,6 +5,7 @@ import AuthLayout from "./components/AuthLayout";
 import RequireAuth from "./components/RequireAuth";
 import HomePage from "./pages/HomePage";
 import CheckoutPage from "./pages/CheckoutPage";
+import OrderReceiptPage from "./pages/OrderReceiptPage";
 import LoginPage from "./pages/LoginPage";
 import RegisterPage from "./pages/RegisterPage";
 import AccountPage from "./pages/AccountPage";
@@ -17,7 +18,7 @@ export default function App() {
     <Routes>
       <Route element={<Layout />}>
         <Route index element={<HomePage />} />
-        
+
         <Route path="product/:id" element={<ProductPage />} />
         <Route path="set-location" element={<SetLocationPage />} />
 
@@ -28,14 +29,15 @@ export default function App() {
       </Route>
 
       {/* Admin Protected Dashboard */}
-      <Route element={<RequireAuth roles={['Administrator']} />}>
+      <Route element={<RequireAuth roles={["Administrator"]} />}>
         <Route path="admin" element={<AdminDashboard />} />
       </Route>
 
-      {/* Protected checkout route */}
+      {/* Protected checkout & payment receipt routes */}
       <Route element={<RequireAuth />}>
         <Route element={<CheckoutLayout />}>
           <Route path="checkout" element={<CheckoutPage />} />
+          <Route path="receipt/:orderId" element={<OrderReceiptPage />} />
         </Route>
       </Route>
 

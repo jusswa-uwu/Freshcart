@@ -1,46 +1,81 @@
-using System.Collections.Generic;
-using System.Net.Http;
-using System.Threading.Tasks;
-using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.Logging;
+using System.Text.RegularExpressions;
 
 namespace FreshCart.Api.Services;
 
 public interface ISmsService
 {
-    Task<bool> SendSmsAsync(string mobileNumber, string message);
+    Task<bool> SendSmsAsync(string mobileNumber, string message, CancellationToken cancellationToken = default);
 }
 
-public class SemaphoreSmsService(IConfiguration config, ILogger<SemaphoreSmsService> logger) : ISmsService
+/// <summary>
+/// Sends SMS notifications through the Semaphore SMS Gateway API v4 (SRS Section 3 & 5.H).
+/// Endpoint: POST https://api.semaphore.co/api/v4/messages
+/// </summary>
+public class SemaphoreSmsService(
+    IHttpClientFactory httpClientFactory,
+    IConfiguration config,
+    ILogger<SemaphoreSmsService> logger) : ISmsService
 {
-    private readonly string _apiKey = config["Semaphore:ApiKey"] ?? string.Empty;
-    private readonly string _senderName = config["Semaphore:SenderName"] ?? "FreshCart";
+    private const string SemaphoreMessagesUrl = "https://api.semaphore.co/api/v4/messages";
 
-    public async Task<bool> SendSmsAsync(string mobileNumber, string message)
+    public async Task<bool> SendSmsAsync(
+        string mobileNumber,
+        string message,
+        CancellationToken cancellationToken = default)
     {
-        if (string.IsNullOrEmpty(_apiKey))
+        var apiKey = config["Semaphore:ApiKey"]?.Trim();
+        var senderName = config["Semaphore:SenderName"]?.Trim();
+
+        if (string.IsNullOrWhiteSpace(apiKey))
         {
-            logger.LogWarning("Semaphore API Key is missing. Skipping SMS.");
+            logger.LogWarning(
+                "Semaphore:ApiKey is not configured. Set it via `dotnet user-secrets set \"Semaphore:ApiKey\" \"YOUR_KEY\"`.");
             return false;
         }
 
-        using var client = new HttpClient();
-        var parameters = new FormUrlEncodedContent(new[]
+        var cleanNumber = Regex.Replace(mobileNumber ?? string.Empty, @"[\s-]", string.Empty);
+        if (string.IsNullOrWhiteSpace(cleanNumber))
         {
-            new KeyValuePair<string, string>("apikey", _apiKey),
-            new KeyValuePair<string, string>("number", mobileNumber),
-            new KeyValuePair<string, string>("message", message),
-            new KeyValuePair<string, string>("sendername", _senderName)
-        });
+            logger.LogWarning("Cannot send SMS: recipient mobile number is empty.");
+            return false;
+        }
+
+        var fields = new List<KeyValuePair<string, string>>
+        {
+            new("apikey", apiKey),
+            new("number", cleanNumber),
+            new("message", message),
+        };
+
+        // Only include sendername when explicitly configured; unapproved custom sender names return 400 on Semaphore.
+        if (!string.IsNullOrWhiteSpace(senderName))
+        {
+            fields.Add(new("sendername", senderName));
+        }
 
         try
         {
-            var response = await client.PostAsync("https://api.semaphore.co/api/v4/messages", parameters);
-            return response.IsSuccessStatusCode;
+            var client = httpClientFactory.CreateClient("Semaphore");
+            using var content = new FormUrlEncodedContent(fields);
+            using var response = await client.PostAsync(SemaphoreMessagesUrl, content, cancellationToken);
+            var responseBody = await response.Content.ReadAsStringAsync(cancellationToken);
+
+            if (response.IsSuccessStatusCode)
+            {
+                logger.LogInformation("Semaphore SMS sent successfully to {MobileNumber}.", cleanNumber);
+                return true;
+            }
+
+            logger.LogError(
+                "Semaphore SMS failed with HTTP {StatusCode} for {MobileNumber}: {Response}",
+                (int)response.StatusCode,
+                cleanNumber,
+                responseBody);
+            return false;
         }
         catch (Exception ex)
         {
-            logger.LogError(ex, "Exception sending SMS");
+            logger.LogError(ex, "Network or runtime error while sending Semaphore SMS to {MobileNumber}.", cleanNumber);
             return false;
         }
     }
