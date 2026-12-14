@@ -11,6 +11,8 @@ import {
   ApiError,
   clearAuthToken,
   getAuthToken,
+  isAdminSessionMode,
+  setAdminSessionMode,
   setAuthToken,
 } from "../api/apiClient";
 
@@ -32,7 +34,12 @@ export interface AuthResponse {
 interface AuthContextValue {
   profile: Profile | null;
   loading: boolean;
-  setSession: (token: string, user: Profile, remember?: boolean) => void;
+  setSession: (
+    token: string,
+    user: Profile,
+    remember?: boolean,
+    adminMode?: boolean,
+  ) => void;
   refreshProfile: () => Promise<Profile | null>;
   signOut: () => void;
 }
@@ -51,8 +58,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     try {
       const p = await api<Profile>("/auth/me");
-      setProfile(p);
-      return p;
+      // If the user signed in without the Admin Login checkbox, honor customer session mode
+      const activeRole: Role =
+        p.role === "Administrator" && !isAdminSessionMode()
+          ? "Customer"
+          : p.role;
+
+      const effectiveProfile: Profile = {
+        ...p,
+        role: activeRole,
+      };
+
+      setProfile(effectiveProfile);
+      return effectiveProfile;
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
         clearAuthToken();
@@ -76,9 +94,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [refreshProfile]);
 
   const setSession = useCallback(
-    (token: string, user: Profile, remember = true) => {
+    (
+      token: string,
+      user: Profile,
+      remember = true,
+      adminMode = false,
+    ) => {
       setAuthToken(token, remember);
-      setProfile(user);
+      setAdminSessionMode(adminMode, remember);
+
+      const activeRole: Role =
+        user.role === "Administrator" && !adminMode ? "Customer" : user.role;
+
+      setProfile({
+        ...user,
+        role: activeRole,
+      });
     },
     [],
   );

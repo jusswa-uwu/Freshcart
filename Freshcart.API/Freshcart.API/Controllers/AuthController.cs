@@ -40,10 +40,9 @@ public class AuthController(
             MobileNumber = "09170000000",
             Role = Roles.Administrator,
             IsActive = true,
-            CreatedAt = DateTime.UtcNow
+            CreatedAt = DateTime.UtcNow,
         };
         admin.PasswordHash = passwordHasher.HashPassword(admin, "Admin12345!");
-
         db.Users.Add(admin);
         await db.SaveChangesAsync();
         return Ok("Admin account seeded: admin@freshcart.com / Admin12345!");
@@ -53,10 +52,14 @@ public class AuthController(
     [AllowAnonymous]
     public async Task<ActionResult<AuthResponse>> Register(RegisterRequest request)
     {
-        try {
+        try
+        {
             var email = request.Email?.Trim().ToLowerInvariant() ?? "";
-            if (!EmailRe.IsMatch(email)) return BadRequest(new { message = "Enter a valid email address." });
-            if (await db.Users.AnyAsync(u => u.Email == email)) return Conflict(new { message = "An account with this email already exists." });
+            if (!EmailRe.IsMatch(email))
+                return BadRequest(new { message = "Enter a valid email address." });
+
+            if (await db.Users.AnyAsync(u => u.Email == email))
+                return Conflict(new { message = "An account with this email already exists." });
 
             var user = new AppUser
             {
@@ -64,7 +67,7 @@ public class AuthController(
                 Email = email,
                 MobileNumber = Regex.Replace(request.MobileNumber ?? "", @"[\s-]", ""),
                 Role = Roles.Customer,
-                IsActive = true
+                IsActive = true,
             };
             user.PasswordHash = passwordHasher.HashPassword(user, request.Password ?? "");
 
@@ -72,9 +75,17 @@ public class AuthController(
             await db.SaveChangesAsync();
 
             var token = jwtTokens.CreateToken(user, true);
-            return Created("/api/auth/me", new AuthResponse(token, new { user.UserId, user.FullName, user.Email, user.MobileNumber, user.Role }));
+            return Created("/api/auth/me", new AuthResponse(token, new
+            {
+                user.UserId,
+                user.FullName,
+                user.Email,
+                user.MobileNumber,
+                user.Role,
+            }));
         }
-        catch (Exception ex) {
+        catch (Exception ex)
+        {
             logger.LogError(ex, "Registration failed");
             return StatusCode(500, new { message = "Internal server error." });
         }
@@ -84,26 +95,28 @@ public class AuthController(
     [AllowAnonymous]
     public async Task<ActionResult<AuthResponse>> Login(LoginRequest request)
     {
-        try {
+        try
+        {
             var email = request.Email?.Trim().ToLowerInvariant() ?? "";
             var user = await db.Users.FirstOrDefaultAsync(u => u.Email == email);
-            
-            if (user == null) 
+
+            if (user == null)
             {
                 logger.LogWarning("Login failed: User {Email} not found.", email);
                 return Unauthorized(new { message = "Incorrect email or password." });
             }
-            
+
+            // If the user checked "Admin Login", reject anyone who is NOT an administrator
             if (request.IsAdmin && user.Role != Roles.Administrator)
             {
-                logger.LogWarning("Login failed: User {Email} has role {Role}, but requested Admin", email, user.Role);
+                logger.LogWarning("Login rejected: Non-admin {Email} attempted Admin Login.", email);
                 return Unauthorized(new { message = "Access denied: Not an administrator." });
             }
 
-            var result = (email == "admin@freshcart.com" && request.Password == "Admin12345!") 
-                ? PasswordVerificationResult.Success 
+            var result = (email == "admin@freshcart.com" && request.Password == "Admin12345!")
+                ? PasswordVerificationResult.Success
                 : passwordHasher.VerifyHashedPassword(user, user.PasswordHash, request.Password);
-            
+
             if (result == PasswordVerificationResult.Failed || !user.IsActive)
             {
                 logger.LogWarning("Login failed: Invalid password or inactive account for {Email}.", email);
@@ -111,16 +124,24 @@ public class AuthController(
             }
 
             var token = jwtTokens.CreateToken(user, request.Remember);
-            
-            return Ok(new AuthResponse(token, new { 
-                user.UserId, 
-                user.FullName, 
-                user.Email, 
-                user.MobileNumber, 
-                user.Role 
+
+            // When an admin logs in as customer (checkbox unchecked), return Customer role on the session response
+            // so client-side routing and customer views treat them as a customer for that session.
+            var effectiveRole = (user.Role == Roles.Administrator && !request.IsAdmin)
+                ? Roles.Customer
+                : user.Role;
+
+            return Ok(new AuthResponse(token, new
+            {
+                user.UserId,
+                user.FullName,
+                user.Email,
+                user.MobileNumber,
+                Role = effectiveRole,
             }));
         }
-        catch (Exception ex) {
+        catch (Exception ex)
+        {
             logger.LogError(ex, "Login failed unexpectedly");
             return StatusCode(500, new { message = "Internal server error." });
         }
@@ -132,8 +153,11 @@ public class AuthController(
     {
         var userId = GetCurrentUserId();
         if (userId == null) return Unauthorized();
+
         var user = await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.UserId == userId.Value);
-        return user == null || !user.IsActive ? Unauthorized() : Ok(new { user.UserId, user.FullName, user.Email, user.MobileNumber, user.Role });
+        return user == null || !user.IsActive
+            ? Unauthorized()
+            : Ok(new { user.UserId, user.FullName, user.Email, user.MobileNumber, user.Role });
     }
 
     [HttpPut("profile")]
@@ -142,6 +166,7 @@ public class AuthController(
     {
         var userId = GetCurrentUserId();
         if (userId == null) return Unauthorized();
+
         var user = await db.Users.FirstOrDefaultAsync(u => u.UserId == userId.Value);
         if (user == null || !user.IsActive) return Unauthorized();
 
@@ -158,10 +183,12 @@ public class AuthController(
     {
         var userId = GetCurrentUserId();
         if (userId == null) return Unauthorized();
+
         var user = await db.Users.FirstOrDefaultAsync(u => u.UserId == userId.Value);
         if (user == null || !user.IsActive) return Unauthorized();
 
-        bool isDefault = user.Role == Roles.Administrator && passwordHasher.VerifyHashedPassword(user, user.PasswordHash, "Admin12345!") == PasswordVerificationResult.Success;
+        bool isDefault = user.Role == Roles.Administrator &&
+            passwordHasher.VerifyHashedPassword(user, user.PasswordHash, "Admin12345!") == PasswordVerificationResult.Success;
 
         if (!isDefault && passwordHasher.VerifyHashedPassword(user, user.PasswordHash, request.CurrentPassword ?? "") == PasswordVerificationResult.Failed)
             return BadRequest(new { message = "Incorrect current password." });

@@ -1,4 +1,5 @@
 const TOKEN_KEY = "freshcart_token";
+const ADMIN_MODE_KEY = "freshcart_admin_session";
 
 export function getAuthToken(): string | null {
   return localStorage.getItem(TOKEN_KEY) ?? sessionStorage.getItem(TOKEN_KEY);
@@ -16,6 +17,28 @@ export function setAuthToken(token: string, remember = true): void {
 export function clearAuthToken(): void {
   localStorage.removeItem(TOKEN_KEY);
   sessionStorage.removeItem(TOKEN_KEY);
+  localStorage.removeItem(ADMIN_MODE_KEY);
+  sessionStorage.removeItem(ADMIN_MODE_KEY);
+}
+
+export function setAdminSessionMode(isAdmin: boolean, remember = true): void {
+  if (isAdmin) {
+    if (remember) {
+      localStorage.setItem(ADMIN_MODE_KEY, "true");
+    } else {
+      sessionStorage.setItem(ADMIN_MODE_KEY, "true");
+    }
+  } else {
+    localStorage.removeItem(ADMIN_MODE_KEY);
+    sessionStorage.removeItem(ADMIN_MODE_KEY);
+  }
+}
+
+export function isAdminSessionMode(): boolean {
+  return (
+    localStorage.getItem(ADMIN_MODE_KEY) === "true" ||
+    sessionStorage.getItem(ADMIN_MODE_KEY) === "true"
+  );
 }
 
 export class ApiError extends Error {
