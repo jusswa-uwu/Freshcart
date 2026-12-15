@@ -28,7 +28,7 @@ public class OrdersController(
         string? GatewayRef,
         List<OrderItemInput>? Items);
 
-    /// <summary>Creates a Confirmed order, records online payment if applicable, and sends Semaphore SMS.</summary>
+    /// <summary>Creates a Confirmed order for Customer accounts only (Admins cannot order).</summary>
     [HttpPost]
     public async Task<IActionResult> PlaceOrder(
         [FromBody] PlaceOrderRequest request,
@@ -44,6 +44,15 @@ public class OrdersController(
         if (customer is null)
         {
             return Unauthorized();
+        }
+
+        // Server-side rule: Administrators and Staff cannot place customer orders
+        if (customer.Role != Roles.Customer)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new
+            {
+                message = "Administrator and staff accounts cannot place grocery orders.",
+            });
         }
 
         var address = new Address
@@ -84,7 +93,6 @@ public class OrdersController(
         db.Orders.Add(order);
         await db.SaveChangesAsync(cancellationToken);
 
-        // Save order items for products present in PostgreSQL
         if (request.Items is { Count: > 0 })
         {
             var requestedIds = request.Items.Select(i => i.ProductId).Distinct().ToList();
@@ -107,7 +115,6 @@ public class OrdersController(
             }
         }
 
-        // Record online payment row (idempotent by GatewayRef)
         var isPaypal = string.Equals(request.PaymentMethod, "paypal", StringComparison.OrdinalIgnoreCase);
         var gatewayRef = !string.IsNullOrWhiteSpace(request.GatewayRef)
             ? request.GatewayRef.Trim()
@@ -125,7 +132,6 @@ public class OrdersController(
         db.Payments.Add(payment);
         await db.SaveChangesAsync(cancellationToken);
 
-        // Trigger "Order Confirmed" SMS notification via Semaphore (logged + up to 3 retries)
         var smsLog = await notificationService.NotifyOrderStatusChangedAsync(order.OrderId, cancellationToken);
 
         return Created($"/api/orders/{order.OrderId}/receipt", new

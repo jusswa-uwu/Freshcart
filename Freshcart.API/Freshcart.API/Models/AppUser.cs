@@ -8,10 +8,6 @@ public static class Roles
     public const string Rider = "Rider";
 }
 
-/// <summary>
-/// The User entity from the SRS ERD (table "users").
-/// Passwords are stored strictly as salted PBKDF2 hashes (never plain text).
-/// </summary>
 public class AppUser
 {
     public int UserId { get; set; }

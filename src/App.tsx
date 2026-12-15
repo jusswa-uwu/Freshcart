@@ -12,6 +12,8 @@ import AccountPage from "./pages/AccountPage";
 import SetLocationPage from "./pages/SetLocationPage";
 import ProductPage from "./pages/ProductPage";
 import AdminDashboard from "./pages/AdminDashboard";
+import RiderRegisterPage from "./pages/RiderRegisterPage";
+import RiderDashboard from "./pages/RiderDashboard";
 
 export default function App() {
   return (
@@ -20,10 +22,14 @@ export default function App() {
         <Route index element={<HomePage />} />
 
         <Route path="product/:id" element={<ProductPage />} />
-        <Route path="set-location" element={<SetLocationPage />} />
 
-        {/* Protected customer account route */}
-        <Route element={<RequireAuth />}>
+        {/* Customer-only location setting */}
+        <Route element={<RequireAuth roles={["Customer"]} />}>
+          <Route path="set-location" element={<SetLocationPage />} />
+        </Route>
+
+        {/* Customer & Administrator account editing */}
+        <Route element={<RequireAuth roles={["Customer", "Administrator"]} />}>
           <Route path="account" element={<AccountPage />} />
         </Route>
       </Route>
@@ -33,18 +39,29 @@ export default function App() {
         <Route path="admin" element={<AdminDashboard />} />
       </Route>
 
-      {/* Protected checkout & payment receipt routes */}
-      <Route element={<RequireAuth />}>
+      {/* Delivery Rider Protected Mobile Dashboard */}
+      <Route element={<RequireAuth roles={["Rider"]} />}>
+        <Route path="rider" element={<RiderDashboard />} />
+      </Route>
+
+      {/* Customer-only checkout; receipt viewable by Customer or Administrator */}
+      <Route element={<RequireAuth roles={["Customer"]} />}>
         <Route element={<CheckoutLayout />}>
           <Route path="checkout" element={<CheckoutPage />} />
+        </Route>
+      </Route>
+
+      <Route element={<RequireAuth roles={["Customer", "Administrator"]} />}>
+        <Route element={<CheckoutLayout />}>
           <Route path="receipt/:orderId" element={<OrderReceiptPage />} />
         </Route>
       </Route>
 
-      {/* Sign in and create account: split-screen layout */}
+      {/* Sign in, customer sign up, and delivery rider sign up */}
       <Route element={<AuthLayout />}>
         <Route path="login" element={<LoginPage />} />
         <Route path="register" element={<RegisterPage />} />
+        <Route path="rider-signup" element={<RiderRegisterPage />} />
       </Route>
     </Routes>
   );

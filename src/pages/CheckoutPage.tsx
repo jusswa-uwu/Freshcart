@@ -1,12 +1,11 @@
 import { useState, useEffect, useRef } from "react";
-import { useNavigate } from "react-router-dom";
-import { Check, Minus, Plus } from "lucide-react";
+import { Check, Loader2, MapPin } from "lucide-react";
 import { api } from "../api/apiClient";
 import MapPinPicker from "../components/MapPinPicker";
 import TextField from "../components/TextField";
 import { useCart } from "../context/CartContext";
-import { type OrderReceipt } from "./OrderReceiptPage";
 
+// Define global for PayPal SDK
 declare global {
   interface Window {
     paypal: any;
@@ -20,10 +19,8 @@ interface Suggestion {
 }
 
 export default function CheckoutPage() {
-  const navigate = useNavigate();
-  const { cart, updateQuantity, clearCart } = useCart();
+  const { cart, updateQuantity } = useCart();
   const [address, setAddress] = useState("");
-  const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
   const [location, setLocation] = useState({ lat: 10.3157, lng: 123.8854 });
   const [pinned, setPinned] = useState<{
     lat: number;
@@ -38,145 +35,72 @@ export default function CheckoutPage() {
   const [paymentMethod, setPaymentMethod] = useState<"paypal" | "cod">(
     "paypal",
   );
-  const [submitting, setSubmitting] = useState(false);
-  const [sdkLoaded, setSdkLoaded] = useState(false);
+  const [loading, setLoading] = useState(false);
   const paypalRef = useRef<HTMLDivElement>(null);
 
   const subtotal = cart.reduce(
     (sum, item) => sum + item.price * item.quantity,
     0,
   );
-  const deliveryFee = zoneStatus?.inZone ? (zoneStatus.fee ?? 0) : 0;
-  const total = subtotal + deliveryFee;
+  const total = subtotal + (zoneStatus?.fee || 0);
 
-  // Cebu City address autocomplete
+  // 1. Inject script once
   useEffect(() => {
-    const timer = setTimeout(async () => {
-      if (address.length < 3 || address === pinned?.address) {
-        setSuggestions([]);
-        return;
-      }
-      try {
-        const res = await fetch(
-          `https://api.geoapify.com/v1/geocode/autocomplete?text=${encodeURIComponent(address)}&filter=place:51945689&apiKey=${import.meta.env.VITE_GEOAPIFY_API_KEY}`,
-        );
-        const data = await res.json();
-        setSuggestions(
-          (data.features ?? []).map((f: any) => ({
-            formatted: f.properties.formatted,
-            lat: f.properties.lat,
-            lon: f.properties.lon,
-          })),
-        );
-      } catch (err) {
-        console.error(err);
-      }
-    }, 450);
-    return () => clearTimeout(timer);
-  }, [address, pinned?.address]);
-
-  async function finalizeOrderAndOpenReceipt(
-    method: "paypal" | "cod",
-    gatewayRef?: string,
-  ) {
-    if (!pinned) return;
-    setSubmitting(true);
-    try {
-      const receipt = await api<OrderReceipt>("/orders", {
-        method: "POST",
-        body: JSON.stringify({
-          addressLine: pinned.address,
-          latitude: pinned.lat,
-          longitude: pinned.lng,
-          subtotal,
-          deliveryFee,
-          totalAmount: total,
-          paymentMethod: method,
-          gatewayRef,
-          items: cart.map((c) => ({
-            productId: c.id,
-            name: c.name,
-            quantity: c.quantity,
-            unitPrice: c.price,
-          })),
-        }),
-      });
-      clearCart();
-      navigate(`/receipt/${receipt.orderId}`, {
-        state: { receipt },
-        replace: true,
-      });
-    } catch (err) {
-      console.error("Failed to create order:", err);
-      alert(
-        "Could not generate your order receipt. Make sure you are signed in and the backend is running.",
-      );
-    } finally {
-      setSubmitting(false);
+    if (paymentMethod === "paypal" && !document.getElementById("paypal-sdk")) {
+      const script = document.createElement("script");
+      script.id = "paypal-sdk";
+      script.src = `https://www.paypal.com/sdk/js?client-id=${import.meta.env.VITE_PAYPAL_CLIENT_ID}&currency=PHP`;
+      script.async = true;
+      document.body.appendChild(script);
     }
-  }
+  }, [paymentMethod]);
 
-  // 1. Load PayPal SDK once
+  // 2. Render Button
   useEffect(() => {
-    if (document.getElementById("paypal-sdk")) {
-      if (window.paypal) setSdkLoaded(true);
-      return;
+    if (paymentMethod === "paypal" && total > 0 && zoneStatus?.inZone) {
+      const interval = setInterval(() => {
+        if (window.paypal && paypalRef.current) {
+          clearInterval(interval);
+          paypalRef.current.innerHTML = "";
+          window.paypal
+            .Buttons({
+              createOrder: async () => {
+                const response = await api<{ id: string }>(
+                  "/payments/create-order",
+                  {
+                    method: "POST",
+                    body: JSON.stringify({ amount: total }),
+                  },
+                );
+                if (!response.id)
+                  throw new Error("No Order ID returned from server");
+                return response.id;
+              },
+              onApprove: async (data: any) => {
+                await api("/payments/capture-order", {
+                  method: "POST",
+                  body: JSON.stringify({ orderId: data.orderID }),
+                });
+                alert("Payment successful! PayPal Order ID: " + data.orderID);
+              },
+            })
+            .render(paypalRef.current);
+        }
+      }, 500);
+      return () => clearInterval(interval);
     }
-    const script = document.createElement("script");
-    script.id = "paypal-sdk";
-    script.src = `https://www.paypal.com/sdk/js?client-id=${import.meta.env.VITE_PAYPAL_CLIENT_ID}&currency=PHP`;
-    script.async = true;
-    script.onload = () => setSdkLoaded(true);
-    document.body.appendChild(script);
-  }, []);
-
-  // 2. Render PayPal button
-  useEffect(() => {
-    if (
-      paymentMethod === "paypal" &&
-      sdkLoaded &&
-      window.paypal &&
-      zoneStatus?.inZone &&
-      cart.length > 0 &&
-      paypalRef.current
-    ) {
-      paypalRef.current.innerHTML = "";
-      window.paypal
-        .Buttons({
-          createOrder: async () => {
-            const res = await api<{ id: string }>("/payments/create-order", {
-              method: "POST",
-              body: JSON.stringify({ amount: total }),
-            });
-            return res.id;
-          },
-          onApprove: async (data: any) => {
-            await api("/payments/capture-order", {
-              method: "POST",
-              body: JSON.stringify({ orderId: data.orderID }),
-            });
-            await finalizeOrderAndOpenReceipt("paypal", data.orderID);
-          },
-        })
-        .render(paypalRef.current);
-    }
-  }, [paymentMethod, sdkLoaded, zoneStatus, total, cart.length]);
-
-  async function handleCodSubmit() {
-    if (!zoneStatus?.inZone || !pinned || cart.length === 0) return;
-    await finalizeOrderAndOpenReceipt("cod");
-  }
+  }, [paymentMethod, total, zoneStatus]);
 
   async function handlePin() {
+    setLoading(true);
     try {
       const res = await fetch(
         `https://api.geoapify.com/v1/geocode/reverse?lat=${location.lat}&lon=${location.lng}&apiKey=${import.meta.env.VITE_GEOAPIFY_API_KEY}`,
       );
       const data = await res.json();
-      const addr = data.features?.[0]?.properties?.formatted ?? "Cebu City";
+      const addr = data.features[0].properties.formatted;
       setPinned({ lat: location.lat, lng: location.lng, address: addr });
       setAddress(addr);
-      setSuggestions([]);
 
       const result = await api<{
         inZone: boolean;
@@ -196,44 +120,21 @@ export default function CheckoutPage() {
       });
     } catch (err) {
       console.error(err);
+    } finally {
+      setLoading(false);
     }
   }
 
   return (
     <main className="mx-auto max-w-[1280px] px-6 pb-20 pt-8">
       <h1 className="text-4xl font-bold tracking-tight">Checkout</h1>
-      <div className="mt-10 grid gap-8 lg:grid-cols-[1fr_420px]">
+      <div className="mt-10 grid gap-8 lg:grid-cols-[1fr_400px]">
+        {/* Left: Address and Map */}
         <section className="rounded-2xl border border-line bg-white p-6">
           <h2 className="mb-4 text-xl font-semibold">Delivery Address</h2>
+          <TextField label="Pinned Address" value={address} readOnly />
 
-          <div className="relative mb-6">
-            <TextField
-              label="Search or pin your address in Cebu City"
-              placeholder="e.g. IT Park, Lahug, Cebu City"
-              value={address}
-              onChange={(e) => setAddress(e.target.value)}
-            />
-            {suggestions.length > 0 && (
-              <div className="absolute left-0 right-0 top-full z-[2000] mt-1 max-h-60 w-full overflow-y-auto rounded-lg border border-line bg-white shadow-2xl">
-                {suggestions.map((s, i) => (
-                  <button
-                    key={i}
-                    type="button"
-                    onClick={() => {
-                      setAddress(s.formatted);
-                      setSuggestions([]);
-                      setLocation({ lat: s.lat, lng: s.lon });
-                    }}
-                    className="block w-full border-b border-line p-3.5 text-left text-sm transition-colors last:border-0 hover:bg-brand-soft"
-                  >
-                    {s.formatted}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-
-          <div className="relative my-6 h-80 w-full">
+          <div className="h-80 w-full my-6 relative">
             <MapPinPicker
               lat={location.lat}
               lng={location.lng}
@@ -246,95 +147,50 @@ export default function CheckoutPage() {
 
           {zoneStatus && (
             <div
-              className={`rounded-lg p-4 ${
-                zoneStatus.inZone
-                  ? "bg-brand-soft text-brand"
-                  : "bg-[#fdecea] text-[#b42318]"
-              }`}
+              className={`p-4 rounded-lg ${zoneStatus.inZone ? "bg-brand-soft text-brand" : "bg-[#fdecea] text-[#b42318]"}`}
             >
               {zoneStatus.inZone ? (
                 <div className="flex items-center gap-2 font-semibold">
-                  <Check size={16} /> Within delivery zone: {zoneStatus.name}{" "}
-                  (Fee: ₱{zoneStatus.fee?.toFixed(2)})
+                  <Check size={16} /> Within delivery zone: {zoneStatus.name}
                 </div>
               ) : (
-                <p className="font-semibold">
-                  Sorry, we only deliver within Cebu City.
-                </p>
+                <p className="font-semibold">Sorry, only Cebu City delivery.</p>
               )}
             </div>
           )}
         </section>
 
+        {/* Right: Summary */}
         <aside className="space-y-6">
-          <section className="h-fit rounded-2xl border border-line bg-white p-6">
-            <h2 className="mb-4 text-xl font-semibold">Your Basket</h2>
-            {cart.length === 0 ? (
-              <p className="mb-6 text-sm text-muted">
-                Your basket is empty. Add items from the shop first.
-              </p>
-            ) : (
-              <ul className="mb-6 space-y-3">
-                {cart.map((item) => (
-                  <li
-                    key={item.id}
-                    className="flex items-center justify-between gap-3 text-sm"
-                  >
-                    <span className="flex-1 font-medium">{item.name}</span>
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => updateQuantity(item.id, -1)}
-                        className="rounded p-1 hover:bg-brand-soft hover:text-brand"
-                      >
-                        <Minus size={14} />
-                      </button>
-                      <span className="w-5 text-center font-mono">
-                        {item.quantity}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => updateQuantity(item.id, 1)}
-                        className="rounded p-1 hover:bg-brand-soft hover:text-brand"
-                      >
-                        <Plus size={14} />
-                      </button>
-                    </div>
-                    <span className="w-20 text-right font-semibold">
-                      ₱{(item.price * item.quantity).toFixed(2)}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            )}
-
-            <h2 className="mb-3 text-lg font-semibold">Payment Method</h2>
-            <div className="mb-6 grid gap-2">
-              <button
-                type="button"
-                onClick={() => setPaymentMethod("paypal")}
-                className={`flex rounded-lg border p-4 text-left text-sm ${
-                  paymentMethod === "paypal"
-                    ? "border-brand bg-brand-soft font-bold"
-                    : "border-line"
-                }`}
+          <section className="rounded-2xl border border-line bg-white p-6 h-fit">
+            <h2 className="mb-4 text-xl font-semibold">Payment Method</h2>
+            <div className="grid gap-2 mb-6">
+              <label
+                className={`flex p-4 border rounded-lg cursor-pointer ${paymentMethod === "paypal" ? "border-brand bg-brand-soft" : "border-line"}`}
               >
-                PayPal (Sandbox)
-              </button>
-              <button
-                type="button"
-                onClick={() => setPaymentMethod("cod")}
-                className={`flex rounded-lg border p-4 text-left text-sm ${
-                  paymentMethod === "cod"
-                    ? "border-brand bg-brand-soft font-bold"
-                    : "border-line"
-                }`}
+                <input
+                  type="radio"
+                  checked={paymentMethod === "paypal"}
+                  onChange={() => setPaymentMethod("paypal")}
+                  className="mr-3"
+                />
+                PayPal
+              </label>
+              <label
+                className={`flex p-4 border rounded-lg cursor-pointer ${paymentMethod === "cod" ? "border-brand bg-brand-soft" : "border-line"}`}
               >
+                <input
+                  type="radio"
+                  checked={paymentMethod === "cod"}
+                  onChange={() => setPaymentMethod("cod")}
+                  className="mr-3"
+                />
                 Cash on Delivery
-              </button>
+              </label>
             </div>
 
-            <dl className="space-y-3 border-t pt-4 text-sm">
+            <h2 className="mb-4 text-xl font-semibold">Order Summary</h2>
+            <dl className="space-y-3 text-sm border-t pt-4">
               <div className="flex justify-between">
                 <dt className="text-muted">Subtotal</dt>
                 <dd className="font-semibold">₱{subtotal.toFixed(2)}</dd>
@@ -347,37 +203,21 @@ export default function CheckoutPage() {
                     : "TBD"}
                 </dd>
               </div>
-              <div className="flex justify-between border-t pt-3 text-lg font-bold">
+              <div className="border-t pt-3 flex justify-between font-bold text-lg">
                 <dt>Total</dt>
                 <dd>₱{total.toFixed(2)}</dd>
               </div>
             </dl>
 
             <div className="mt-6">
-              {cart.length === 0 ? (
-                <p className="rounded-lg bg-gray-50 p-3 text-center text-xs text-muted">
-                  Add groceries to your basket to check out.
-                </p>
-              ) : !zoneStatus?.inZone ? (
-                <p className="rounded-lg bg-gray-50 p-3 text-center text-xs text-muted">
-                  Pin a valid address in Cebu City to unlock payment.
-                </p>
-              ) : paymentMethod === "paypal" ? (
-                <div ref={paypalRef} className="min-h-[50px]">
-                  {!sdkLoaded && (
-                    <p className="text-center text-xs text-muted">
-                      Loading PayPal Sandbox…
-                    </p>
-                  )}
-                </div>
+              {paymentMethod === "paypal" ? (
+                <div ref={paypalRef} className="min-h-[50px]"></div>
               ) : (
                 <button
-                  type="button"
-                  disabled={submitting}
-                  onClick={handleCodSubmit}
-                  className="h-12 w-full rounded-lg bg-brand font-semibold text-white hover:bg-brand-deep disabled:opacity-50"
+                  disabled={!zoneStatus?.inZone}
+                  className="w-full h-12 bg-brand text-white font-semibold rounded-lg hover:bg-brand-deep disabled:opacity-50"
                 >
-                  {submitting ? "Generating Receipt…" : "Confirm Cash Order"}
+                  Confirm Cash Order
                 </button>
               )}
             </div>

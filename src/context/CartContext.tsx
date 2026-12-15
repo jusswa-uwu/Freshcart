@@ -1,6 +1,6 @@
 import { useState, createContext, useContext, type ReactNode } from "react";
 
-export interface CartItem {
+interface CartItem {
   id: number;
   name: string;
   price: number;
@@ -12,7 +12,6 @@ interface CartContextType {
   cartCount: number;
   addToCart: (item: Omit<CartItem, "quantity">) => void;
   updateQuantity: (id: number, delta: number) => void;
-  clearCart: () => void;
 }
 
 const CartContext = createContext<CartContextType | null>(null);
@@ -48,18 +47,15 @@ export function CartProvider({ children }: { children: ReactNode }) {
     );
   };
 
-  const clearCart = () => setCart([]);
-
   return (
     <CartContext.Provider
-      value={{ cart, cartCount, addToCart, updateQuantity, clearCart }}
+      value={{ cart, cartCount, addToCart, updateQuantity }}
     >
       {children}
     </CartContext.Provider>
   );
 }
 
-// eslint-disable-next-line react-refresh/only-export-components
 export const useCart = () => {
   const ctx = useContext(CartContext);
   if (!ctx) throw new Error("useCart must be used within CartProvider");

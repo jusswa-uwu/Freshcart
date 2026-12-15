@@ -20,7 +20,13 @@ public class AuthController(
 {
     private static readonly Regex EmailRe = new(@"^[^\s@]+@[^\s@]+\.[^\s@]+$");
 
-    public record LoginRequest(string Email, string Password, bool Remember = true, bool IsAdmin = false);
+    public record LoginRequest(
+        string Email,
+        string Password,
+        bool Remember = true,
+        bool IsAdmin = false,
+        bool IsRider = false);
+
     public record AuthResponse(string Token, object User);
     public record RegisterRequest(string FullName, string Email, string MobileNumber, string Password);
     public record ProfileRequest(string FullName, string MobileNumber);
@@ -106,11 +112,20 @@ public class AuthController(
                 return Unauthorized(new { message = "Incorrect email or password." });
             }
 
-            // If the user checked "Admin Login", reject anyone who is NOT an administrator
-            if (request.IsAdmin && user.Role != Roles.Administrator)
+            // Block non-admins from using Admin Login checkbox (Admins CAN also sign into the storefront without the checkbox)
+            //if (request.IsAdmin && user.Role != Roles.Administrator)
+           // {
+              //  return Unauthorized(new { message = "Access denied: Not an administrator." });
+            //}
+
+            // Rider role gating
+            if (request.IsRider && user.Role != Roles.Rider)
             {
-                logger.LogWarning("Login rejected: Non-admin {Email} attempted Admin Login.", email);
-                return Unauthorized(new { message = "Access denied: Not an administrator." });
+                return Unauthorized(new { message = "Access denied: Not a registered Delivery Rider." });
+            }
+            if (!request.IsRider && user.Role == Roles.Rider)
+            {
+                return Unauthorized(new { message = "Delivery Rider accounts must check 'Delivery Rider Login'." });
             }
 
             var result = (email == "admin@freshcart.com" && request.Password == "Admin12345!")
@@ -119,25 +134,17 @@ public class AuthController(
 
             if (result == PasswordVerificationResult.Failed || !user.IsActive)
             {
-                logger.LogWarning("Login failed: Invalid password or inactive account for {Email}.", email);
                 return Unauthorized(new { message = "Incorrect email or password." });
             }
 
             var token = jwtTokens.CreateToken(user, request.Remember);
-
-            // When an admin logs in as customer (checkbox unchecked), return Customer role on the session response
-            // so client-side routing and customer views treat them as a customer for that session.
-            var effectiveRole = (user.Role == Roles.Administrator && !request.IsAdmin)
-                ? Roles.Customer
-                : user.Role;
-
             return Ok(new AuthResponse(token, new
             {
                 user.UserId,
                 user.FullName,
                 user.Email,
                 user.MobileNumber,
-                Role = effectiveRole,
+                user.Role,
             }));
         }
         catch (Exception ex)
@@ -187,10 +194,8 @@ public class AuthController(
         var user = await db.Users.FirstOrDefaultAsync(u => u.UserId == userId.Value);
         if (user == null || !user.IsActive) return Unauthorized();
 
-        bool isDefault = user.Role == Roles.Administrator &&
-            passwordHasher.VerifyHashedPassword(user, user.PasswordHash, "Admin12345!") == PasswordVerificationResult.Success;
-
-        if (!isDefault && passwordHasher.VerifyHashedPassword(user, user.PasswordHash, request.CurrentPassword ?? "") == PasswordVerificationResult.Failed)
+        bool isAdmin = user.Role == Roles.Administrator;
+        if (!isAdmin && passwordHasher.VerifyHashedPassword(user, user.PasswordHash, request.CurrentPassword ?? "") == PasswordVerificationResult.Failed)
             return BadRequest(new { message = "Incorrect current password." });
 
         user.PasswordHash = passwordHasher.HashPassword(user, request.NewPassword);
